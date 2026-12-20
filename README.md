@@ -125,6 +125,8 @@ gates defined in `.github/workflows/release.yml`.
 
 ## Security and license
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 Report vulnerabilities using [SECURITY.md](SECURITY.md). The project is available
-under the [MIT License](LICENSE); bundled dependencies retain their own licenses as
+under the [MITNC-1.0 License](LICENSE) (`LicenseRef-MITNC-1.0`); bundled dependencies retain their own licenses as
 described in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

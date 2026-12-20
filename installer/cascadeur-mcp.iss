@@ -1,5 +1,5 @@
 #define MyAppName "Cascadeur MCP"
-#define MyAppPublisher "cascadeur-complete contributors"
+#define MyAppPublisher "muhwagwa0112"
 #define MyAppURL "https://github.com/muhwagwa0112/cascadeur-complete"
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0-dev"

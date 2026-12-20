@@ -12,11 +12,11 @@ VSVersionInfo(
   kids=[
     StringFileInfo([
       StringTable('040904B0', [
-        StringStruct('CompanyName', 'cascadeur-complete contributors'),
+        StringStruct('CompanyName', 'muhwagwa0112'),
         StringStruct('FileDescription', 'Cascadeur MCP stdio server'),
         StringStruct('FileVersion', '0.1.0'),
         StringStruct('InternalName', 'cascadeur-complete'),
-        StringStruct('LegalCopyright', 'Copyright (c) cascadeur-complete contributors'),
+        StringStruct('LegalCopyright', 'Copyright (c) 2026 muhwagwa0112'),
         StringStruct('OriginalFilename', 'cascadeur-complete.exe'),
         StringStruct('ProductName', 'Cascadeur MCP'),
         StringStruct('ProductVersion', '0.1.0')
