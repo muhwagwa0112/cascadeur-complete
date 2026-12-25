@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, iter_cycles, transact
 
 
 def _enum_name(value, context):
@@ -50,13 +50,18 @@ def _sections(domain, arguments, context):
     return sorted(rows, key=lambda item: (item["layer_id"], item["frame"]))
 
 
-def _cycle_row(cycle):
+def _cycle_row(cycle, context):
+    def inactive(index):
+        # Cascadeur marks "no inactive part" with the largest unsigned integer.
+        return None if int(index) >= 2**63 else int(index)
+
+    following = context["read_member"](cycle, "following_interval")
     return {
         "first_active_frame": int(cycle.first_active_frame_index),
         "last_active_frame": int(cycle.last_active_frame_index),
-        "left_inactive_frame": int(cycle.left_inactive_frame_index),
-        "right_inactive_frame": int(cycle.right_inactive_frame_index),
-        "following_interval": int(cycle.following_interval),
+        "left_inactive_frame": inactive(cycle.left_inactive_frame_index),
+        "right_inactive_frame": inactive(cycle.right_inactive_frame_index),
+        "following_interpolation": _enum_name(context["read_member"](following, "interpolation"), context),
         "left_frame": int(cycle.left_frame_index()),
         "right_frame": int(cycle.right_frame_index()),
     }
@@ -66,15 +71,8 @@ def _cycles(domain, layer_ids, first, last, context):
     viewer = domain.layers_viewer()
     rows = []
     for layer_id in layer_ids:
-        cycles_viewer = context["csc"].layers.CyclesViewer(viewer.layer(layer_id))
-        seen = set()
-        for cycle in cycles_viewer.get_cycles_in_frames(first, last):
-            row = _cycle_row(cycle)
-            identity = tuple(row.values())
-            if identity in seen:
-                continue
-            seen.add(identity)
-            rows.append({"layer_id": context["id_string"](layer_id), **row})
+        for cycle in iter_cycles(context["csc"], viewer.layer(layer_id), first, last):
+            rows.append({"layer_id": context["id_string"](layer_id), **_cycle_row(cycle, context)})
     return sorted(rows, key=lambda item: (item["layer_id"], item["left_frame"], item["right_frame"]))
 
 

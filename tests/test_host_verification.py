@@ -12,17 +12,27 @@ from cascadeur_complete.feature_registry import build_registry
 from cascadeur_complete.models import ExecutionMode, ResultEnvelope
 from cascadeur_complete.paths import RuntimePaths
 from cascadeur_complete.service import CascadeurService
-from cascadeur_complete.uia import sample_difference
+from cascadeur_complete.uia import lasting_change
 from tests.test_service import FakeBridge
 
 
-def test_sample_difference_ignores_noise_and_detects_change():
+def test_lasting_change_ignores_noise_and_detects_change():
     base = [100] * 1000
-    assert sample_difference(base, [110] * 1000) == 0.0
-    changed = list(base)
-    changed[:50] = [200] * 50
-    assert sample_difference(base, changed) == 0.05
-    assert sample_difference(None, base) == 0.0
+    changed = [200] * 50 + base[50:]
+    assert lasting_change(base, lambda: [110] * 1000) == 0.0
+    assert lasting_change(base, lambda: changed) == 0.05
+    assert lasting_change(None, lambda: base) == 0.0
+
+
+def test_lasting_change_separates_a_guide_from_the_notification_popup():
+    base = [100] * 1000
+    popup = [200] * 5 + base[5:]
+    guide = base[:-2] + [200] * 2
+    both = popup[:-2] + [200] * 2
+
+    comes_and_goes = iter([popup, popup, base])
+    assert lasting_change(base, lambda: next(comes_and_goes), seconds=60) == 0.0
+    assert lasting_change(base, iter([both, guide, both, both]).__next__, seconds=1.2) == 0.002
 
 
 def _view_service(tmp_path, monkeypatch, samples):

@@ -2448,7 +2448,7 @@
         "compatible_version"
       ],
       "postconditions": [
-        "scene_revision_changed"
+        "target_animation_changed"
       ],
       "adapter_id": "cascadeur_2026_1.editing.fix_foot",
       "contract_test_ids": [
@@ -2801,7 +2801,7 @@
         "compatible_version"
       ],
       "postconditions": [
-        "auto_posing_state_dispatched"
+        "auto_posing_state_equals_request"
       ],
       "adapter_id": "cascadeur_2026_1.generation.auto_posing_state",
       "contract_test_ids": [
@@ -2812,8 +2812,8 @@
       "fixture_id": "fixture.sample.backflip",
       "since": "2026.1",
       "arguments": {
-        "state": "active|inactive",
-        "ids": "controller object IDs"
+        "state": "active|inactive (inactive applies to whole characters; active restores them in the same session)",
+        "ids": "a controller of each character to switch off"
       },
       "fixed_arguments": {}
     },
@@ -2843,7 +2843,7 @@
         "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
       ],
       "live_test_id": "tests/live/test_live_features.py::test_live_feature[close_working_tabs]",
-      "fixture_id": "fixture.sample.backflip",
+      "fixture_id": "fixture.sample.cube",
       "since": "2026.1",
       "arguments": {},
       "fixed_arguments": {}
@@ -2874,7 +2874,7 @@
         "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
       ],
       "live_test_id": "tests/live/test_live_features.py::test_live_feature[dialog_probe]",
-      "fixture_id": "fixture.sample.backflip",
+      "fixture_id": "fixture.sample.cube",
       "since": "2026.1",
       "arguments": {
         "token": "string echoed back"
@@ -3430,7 +3430,7 @@
         "compatible_version"
       ],
       "postconditions": [
-        "scene_revision_changed"
+        "target_animation_changed"
       ],
       "adapter_id": "cascadeur_2026_1.physics.fix_collisions",
       "contract_test_ids": [
@@ -4338,7 +4338,9 @@
       "live_test_id": "tests/live/test_live_features.py::test_live_feature[composition]",
       "fixture_id": "fixture.sample.backflip",
       "since": "2026.1",
-      "arguments": {},
+      "arguments": {
+        "layout": "golden|diagonal|grid toggles that guide; omit it to toggle the whole overlay"
+      },
       "fixed_arguments": {}
     },
     {
@@ -4614,7 +4616,7 @@
         "compatible_version"
       ],
       "postconditions": [
-        "viewport_render_changed"
+        "tool_window_equals_request"
       ],
       "adapter_id": "cascadeur_2026_1.view.control_picker",
       "contract_test_ids": [
@@ -4660,22 +4662,32 @@
       "source_url": "https://cascadeur.com/help/category/215",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "system.settings_read",
+      "action": "system.settings_read",
+      "operation": "system.settings_read",
       "mutation": false,
-      "requires_scene": false,
-      "execution_mode": "Gated",
-      "implementation_status": "unsupported",
+      "requires_scene": true,
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
       "preconditions": [
         "compatible_version"
       ],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "settings_listed"
+      ],
+      "adapter_id": "cascadeur_2026_1.system.settings_read",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[settings_get]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "query": "words the setting path must contain",
+        "limit": "int (default 100)"
+      },
+      "fixed_arguments": {}
     },
     {
       "id": "settings_set",
@@ -4684,22 +4696,32 @@
       "source_url": "https://cascadeur.com/help/category/215",
       "license": "any",
       "dependency": null,
-      "route": "action.Settings",
-      "action": "settings_set",
-      "operation": "action.Settings",
+      "route": "system.settings_set",
+      "action": "system.settings_set",
+      "operation": "system.settings_set",
       "mutation": true,
-      "requires_scene": false,
-      "execution_mode": "Gated",
-      "implementation_status": "ui_only",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_product_catalog_core_matches_registry_contract"
+      "requires_scene": true,
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "settings_equal_request",
+        "other_settings_unchanged"
+      ],
+      "adapter_id": "cascadeur_2026_1.system.settings_set",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[settings_set]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "values": "{\"SECTION/Key\": value}; settings_get lists names, types and ranges"
+      },
+      "fixed_arguments": {}
     },
     {
       "id": "view_mode",
@@ -5118,7 +5140,7 @@
         "compatible_version"
       ],
       "postconditions": [
-        "viewport_render_changed"
+        "tool_window_equals_request"
       ],
       "adapter_id": "cascadeur_2026_1.view.node_editor",
       "contract_test_ids": [
@@ -5772,8 +5794,8 @@
         "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
         "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[snap_joint]",
+      "fixture_id": "fixture.rigmode.cascy",
       "since": "2026.1",
       "arguments": {
         "id": "virtual joint"
@@ -5980,7 +6002,7 @@
         "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
       ],
       "live_test_id": "tests/live/test_live_features.py::test_live_feature[prototype_com_remove]",
-      "fixture_id": "fixture.rigmode.cascy",
+      "fixture_id": "fixture.test.ded",
       "since": "2026.1",
       "arguments": {
         "center_of_mass_ids": "IDs"
@@ -6853,220 +6875,327 @@
       "fixed_arguments": {}
     },
     {
-      "id": "official_gap.filament_environment_map",
+      "id": "filament_environment_map",
       "family": "render",
       "name": "Filament environment HDR/map",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "render.environment",
+      "action": "render.environment",
+      "operation": "render.environment",
       "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "environment_equals_request"
+      ],
+      "adapter_id": "cascadeur_2026_1.render.environment",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_environment_map]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "value": "absolute path of an equirectangular map, or an empty string"
+      },
+      "fixed_arguments": {
+        "field": "map"
+      }
     },
     {
-      "id": "official_gap.filament_environment_rotation",
+      "id": "filament_environment_rotation",
       "family": "render",
       "name": "Filament environment rotation",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "render.environment",
+      "action": "render.environment",
+      "operation": "render.environment",
       "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "environment_equals_request"
+      ],
+      "adapter_id": "cascadeur_2026_1.render.environment",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_environment_rotation]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "value": "map rotation in [0, 360] degrees"
+      },
+      "fixed_arguments": {
+        "field": "rotation"
+      }
     },
     {
-      "id": "official_gap.filament_environment_color",
+      "id": "filament_environment_color",
       "family": "render",
       "name": "Filament environment color",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "render.environment",
+      "action": "render.environment",
+      "operation": "render.environment",
       "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "environment_equals_request"
+      ],
+      "adapter_id": "cascadeur_2026_1.render.environment",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_environment_color]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "value": "light color like #e5e5e5"
+      },
+      "fixed_arguments": {
+        "field": "color"
+      }
     },
     {
-      "id": "official_gap.filament_environment_intensity",
+      "id": "filament_environment_intensity",
       "family": "render",
       "name": "Filament environment intensity",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "render.environment",
+      "action": "render.environment",
+      "operation": "render.environment",
       "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "environment_equals_request"
+      ],
+      "adapter_id": "cascadeur_2026_1.render.environment",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_environment_intensity]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "value": "light intensity in [0, 1]"
+      },
+      "fixed_arguments": {
+        "field": "intensity"
+      }
     },
     {
-      "id": "official_gap.filament_environment_direction",
+      "id": "filament_environment_direction",
       "family": "render",
       "name": "Filament environment direction",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "render.environment",
+      "action": "render.environment",
+      "operation": "render.environment",
       "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "environment_equals_request"
+      ],
+      "adapter_id": "cascadeur_2026_1.render.environment",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_environment_direction]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "value": "light direction [x, y, z]"
+      },
+      "fixed_arguments": {
+        "field": "direction"
+      }
     },
     {
-      "id": "official_gap.filament_shadows",
+      "id": "filament_shadows",
       "family": "render",
       "name": "Filament shadows",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
-      "mutation": false,
+      "route": "system.settings_set",
+      "action": "system.settings_set",
+      "operation": "system.settings_set",
+      "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "settings_equal_request",
+        "other_settings_unchanged"
+      ],
+      "adapter_id": "cascadeur_2026_1.system.settings_set",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_shadows]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "enabled": "bool",
+        "mode": "View|AutoPosing|PointController|Controller|Joint|Mesh|Rigging"
+      },
+      "fixed_arguments": {
+        "switch": "Shadows"
+      }
     },
     {
-      "id": "official_gap.filament_dynamic_lights",
+      "id": "filament_dynamic_lights",
       "family": "render",
       "name": "Filament dynamic lights",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
+      "route": "system.settings_set",
+      "action": "system.settings_set",
+      "operation": "system.settings_set",
       "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "settings_equal_request",
+        "other_settings_unchanged"
+      ],
+      "adapter_id": "cascadeur_2026_1.system.settings_set",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_dynamic_lights]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "enabled": "bool",
+        "mode": "View|AutoPosing|PointController|Controller|Joint|Mesh|Rigging"
+      },
+      "fixed_arguments": {
+        "switch": "Dynamic Lights"
+      }
     },
     {
-      "id": "official_gap.filament_ambient_occlusion",
+      "id": "filament_ambient_occlusion",
       "family": "render",
       "name": "Filament ambient occlusion",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
-      "mutation": false,
+      "route": "system.settings_set",
+      "action": "system.settings_set",
+      "operation": "system.settings_set",
+      "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "settings_equal_request",
+        "other_settings_unchanged"
+      ],
+      "adapter_id": "cascadeur_2026_1.system.settings_set",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_ambient_occlusion]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "enabled": "bool",
+        "mode": "View|AutoPosing|PointController|Controller|Joint|Mesh|Rigging"
+      },
+      "fixed_arguments": {
+        "switch": "Ambient Occlusion"
+      }
     },
     {
-      "id": "official_gap.filament_bloom",
+      "id": "filament_bloom",
       "family": "render",
       "name": "Filament bloom",
       "source_url": "https://cascadeur.com/help/category/311",
       "license": "any",
       "dependency": null,
-      "route": null,
-      "action": null,
-      "operation": null,
-      "mutation": false,
+      "route": "system.settings_set",
+      "action": "system.settings_set",
+      "operation": "system.settings_set",
+      "mutation": true,
       "requires_scene": true,
-      "execution_mode": "Gated",
-      "implementation_status": "not_implemented",
-      "preconditions": [],
-      "postconditions": [],
-      "adapter_id": null,
-      "contract_test_ids": [
-        "tests/test_inventory.py::test_official_documentation_gaps_are_explicit"
+      "execution_mode": "UIA",
+      "implementation_status": "implemented",
+      "preconditions": [
+        "compatible_version"
       ],
-      "live_test_id": null,
-      "fixture_id": null,
-      "since": "2026.1"
+      "postconditions": [
+        "settings_equal_request",
+        "other_settings_unchanged"
+      ],
+      "adapter_id": "cascadeur_2026_1.system.settings_set",
+      "contract_test_ids": [
+        "tests/test_postcondition_contract.py::test_every_live_feature_postcondition_is_asserted",
+        "tests/test_adapter_bindings.py::test_catalog_rows_match_adapter_bindings"
+      ],
+      "live_test_id": "tests/live/test_live_features.py::test_live_feature[filament_bloom]",
+      "fixture_id": "fixture.sample.cube",
+      "since": "2026.1",
+      "arguments": {
+        "enabled": "bool",
+        "mode": "View|AutoPosing|PointController|Controller|Joint|Mesh|Rigging"
+      },
+      "fixed_arguments": {
+        "switch": "Bloom"
+      }
     },
     {
       "id": "point_light_properties",

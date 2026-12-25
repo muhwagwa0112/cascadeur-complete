@@ -40,7 +40,7 @@ The stage order, gates and report shape are standardised in the repository's [`d
 1. `cascadeur_status` → pump alive, correct build; `scene_file list` → active tab.
 2. Bake the clip, reduce keys every 3 frames on every layer, set interpolation to BEZIER over the range, refresh interpolation.
 3. AutoPhysics enable + snap (removes jitter, balances the Center of Mass). It does **not** fix foot sliding.
-4. Fingers: switch AutoPosing off for the finger controllers, `motion_cleanup_prepare(kind="fingers")`, commit; if `gaps` flags an index–middle splay (claw look), `motion_cleanup_prepare(kind="finger_fan")`, commit.
+4. Fingers: switch AutoPosing off (whole character; back on afterwards), `motion_cleanup_prepare(kind="fingers")`, commit; if `gaps` flags an index–middle splay (claw look), `motion_cleanup_prepare(kind="finger_fan")`, commit.
 5. Feet: `motion_cleanup_prepare(kind="foot_contacts")`, commit, refresh, re-analyze.
 6. Arms: `motion_cleanup_analyze(checks=["arms"], every_frame=true)`; if an arm is inside the body, `motion_cleanup_prepare(kind="arm_clearance")`, commit, refresh, re-analyze.
 7. Only when asked to go beyond cleanup: get the reference video, read the intent, then `wrist_soften` → `hand_pose` → `hand_rest` → `arm_clearance` again, checking rendered sheets against the reference ([styling.md](references/styling.md)).

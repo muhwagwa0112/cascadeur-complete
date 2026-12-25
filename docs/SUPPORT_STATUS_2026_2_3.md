@@ -2,17 +2,15 @@
 
 Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16863` (license: Pro).
 
-**195 of 232 product features are supported** (dedicated adapter + exact postconditions + live evidence on this build; host-only features by contract).
+**220 of 232 product features are supported** (dedicated adapter + exact postconditions + live evidence on this build; host-only features by contract).
 
 | State | Count |
 |---|---|
-| supported | 195 |
-| unhealthy | 14 |
-| not_implemented | 9 |
+| supported | 220 |
 | missing_dependency | 8 |
-| ui_only | 3 |
-| unsupported | 2 |
+| ui_only | 2 |
 | unsupported_version | 1 |
+| unsupported | 1 |
 
 ## Not supported on this machine
 
@@ -26,33 +24,8 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `unity_export` | external | missing_dependency | requires Unity integration |
 | `unreal_export` | external | missing_dependency | requires Unreal Engine integration |
 | `unreal_livelink` | external | missing_dependency | requires Unreal Engine LiveLink plugin and running Unreal Editor |
-| `official_gap.filament_ambient_occlusion` | render | not_implemented | no adapter yet |
-| `official_gap.filament_bloom` | render | not_implemented | no adapter yet |
-| `official_gap.filament_dynamic_lights` | render | not_implemented | no adapter yet |
-| `official_gap.filament_environment_color` | render | not_implemented | no adapter yet |
-| `official_gap.filament_environment_direction` | render | not_implemented | no adapter yet |
-| `official_gap.filament_environment_intensity` | render | not_implemented | no adapter yet |
-| `official_gap.filament_environment_map` | render | not_implemented | no adapter yet |
-| `official_gap.filament_environment_rotation` | render | not_implemented | no adapter yet |
-| `official_gap.filament_shadows` | render | not_implemented | no adapter yet |
 | `mocap` | generation | ui_only | only reachable through Cascadeur's QML UI; no safe action id or Python API in the pinned build |
 | `scene_linking` | external | ui_only | only reachable through Cascadeur's QML UI; no safe action id or Python API in the pinned build |
-| `settings_set` | system | ui_only | only reachable through Cascadeur's QML UI; no safe action id or Python API in the pinned build |
-| `auto_posing` | generation | unhealthy | adapter present, no current live evidence on this machine |
-| `auto_posing_state` | generation | unhealthy | adapter present, no current live evidence on this machine |
-| `blend_shape` | rigging | unhealthy | adapter present, no current live evidence on this machine |
-| `close_working_tabs` | scene | unhealthy | adapter present, no current live evidence on this machine |
-| `collision_clean` | physics | unhealthy | adapter present, no current live evidence on this machine |
-| `composition` | render | unhealthy | adapter present, no current live evidence on this machine |
-| `control_picker` | external | unhealthy | adapter present, no current live evidence on this machine |
-| `cycle` | animation | unhealthy | adapter present, no current live evidence on this machine |
-| `dialog_probe` | system | unhealthy | adapter present, no current live evidence on this machine |
-| `import_vrm` | io | unhealthy | adapter present, no current live evidence on this machine |
-| `layer_activate` | animation | unhealthy | adapter present, no current live evidence on this machine |
-| `prototype_com_remove` | rigging | unhealthy | adapter present, no current live evidence on this machine |
-| `snap_joint` | rigging | unhealthy | adapter present, no current live evidence on this machine |
-| `twist` | rigging | unhealthy | adapter present, no current live evidence on this machine |
-| `settings_get` | system | unsupported | the pinned build exposes no such capability |
 | `tool_inspect` | diagnostics | unsupported | the pinned build exposes no such capability |
 | `export_vrm` | io | unsupported_version | installed build differs from the pinned build |
 
@@ -62,6 +35,7 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 |---|---|---|---|
 | `bake` | animation | Native | live |
 | `ballistic_ghosts` | animation | UIA | live |
+| `cycle` | animation | Native | live |
 | `cycle_query` | animation | Native | live |
 | `graph_edit` | animation | Native | live |
 | `graph_query` | animation | Native | live |
@@ -71,6 +45,7 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `key_add` | animation | Native | live |
 | `key_delete` | animation | Native | live |
 | `key_list` | animation | Native | live |
+| `layer_activate` | animation | Native | live |
 | `layer_create` | animation | Native | live |
 | `layer_delete` | animation | Native | live |
 | `layer_folder` | animation | Native | live |
@@ -110,6 +85,9 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `trajectory` | editing | UIA | live |
 | `tween` | editing | Native | live |
 | `blender_export` | external | External | live |
+| `control_picker` | external | UIA | live |
+| `auto_posing` | generation | Native | live |
+| `auto_posing_state` | generation | Native | live |
 | `autoposing_props` | generation | Native | live |
 | `finger_auto_posing` | generation | UIA | live |
 | `fulcrum_cleaning` | generation | Native | live |
@@ -137,6 +115,7 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `import_scene_to_current` | io | UIA | live |
 | `import_usd` | io | UIA | live |
 | `import_video` | io | UIA | live |
+| `import_vrm` | io | UIA | live |
 | `open_autosave` | io | Native | live |
 | `save_as_new_version` | io | Native | live |
 | `save_as_without_assets` | io | UIA | live |
@@ -174,6 +153,7 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `autophysics_smooth_trajectory` | physics | Native | live |
 | `ballistic` | physics | Action | live |
 | `center_of_mass` | physics | Action | live |
+| `collision_clean` | physics | Native | live |
 | `collision_create` | physics | Native | live |
 | `collision_delete` | physics | Native | live |
 | `constraint_point` | physics | Native | live |
@@ -189,6 +169,16 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `camera_settings` | render | Native | live |
 | `camera_textures` | render | Native | live |
 | `camera_view` | render | Native | live |
+| `composition` | render | UIA | live |
+| `filament_ambient_occlusion` | render | UIA | live |
+| `filament_bloom` | render | UIA | live |
+| `filament_dynamic_lights` | render | UIA | live |
+| `filament_environment_color` | render | UIA | live |
+| `filament_environment_direction` | render | UIA | live |
+| `filament_environment_intensity` | render | UIA | live |
+| `filament_environment_map` | render | UIA | live |
+| `filament_environment_rotation` | render | UIA | live |
+| `filament_shadows` | render | UIA | live |
 | `grid` | render | UIA | live |
 | `light_point` | render | Native | live |
 | `light_spot` | render | Native | live |
@@ -206,6 +196,7 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `additional_joint_attach` | rigging | Native | live |
 | `additional_joint_detach` | rigging | Native | live |
 | `additional_parent` | rigging | Native | live |
+| `blend_shape` | rigging | Native | live |
 | `character_mirror_plane` | rigging | Native | live |
 | `clear_animation_data` | rigging | Native | live |
 | `constraint_drivers` | rigging | Native | live |
@@ -223,6 +214,7 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `joint_delete` | rigging | Native | live |
 | `manual_rig` | rigging | Native | live |
 | `mass` | rigging | Native | live |
+| `prototype_com_remove` | rigging | Native | live |
 | `prototype_fulcrum_groups` | rigging | Native | live |
 | `prototype_mirror` | rigging | Native | live |
 | `quick_rig` | rigging | Native | live |
@@ -237,11 +229,14 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `rigid_body` | rigging | Native | live |
 | `root_constraint_add` | rigging | Native | live |
 | `root_constraint_remove` | rigging | Native | live |
+| `snap_joint` | rigging | Native | live |
 | `snap_rig` | rigging | Native | live |
 | `spline_ik` | rigging | Native | live |
+| `twist` | rigging | Native | live |
 | `untwist` | rigging | Native | live |
 | `virtual_joint_create` | rigging | Native | live |
 | `virtual_joint_delete` | rigging | Native | live |
+| `close_working_tabs` | scene | Native | live |
 | `scene_activate` | scene | Native | live |
 | `scene_close` | scene | Native | live |
 | `scene_list` | scene | Native | live |
@@ -251,7 +246,10 @@ Generated 2026-12-25 by `scripts/support_report.py` for Cascadeur `2026.2.3.0.16
 | `scene_save_as` | scene | Native | live |
 | `scene_summary` | scene | Native | live |
 | `action_invoke` | system | Native | live |
+| `dialog_probe` | system | Native | live |
 | `redo` | system | Native | live |
+| `settings_get` | system | UIA | live |
+| `settings_set` | system | UIA | live |
 | `ui_flow_run` | system | Native | live |
 | `undo` | system | Native | live |
 | `view_mode` | system | Native | live |

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..handler_registry import handler, installed_command, transact
+from ..handler_registry import handler, installed_command, selected_layers, transact
 
 PHYSICS_BEHAVIOURS = (
     "PhysicsSettings",
@@ -191,12 +191,12 @@ def ballistic(scene, arguments, _request, context):
 
     def select_inputs(_model, _update, _scene, session):
         session.take_selector().select({converted_center}, converted_center)
-        session.take_layers_selector().set_full_selection_by_parts(layer_ids, first, last)
 
     transact(domain.modify_with_session, "Cascadeur Complete: select ballistic inputs", select_inputs)
     before = context["casc_tool_state"](view_scene)
     action_id = "BallisticTrajectoryTool.Add ballistic trajectory"
-    result = context["csc"].app.get_application().get_action_manager().call_action(action_id)
+    with selected_layers(domain, layer_ids, first, last, context["id_string"]):
+        result = context["csc"].app.get_application().get_action_manager().call_action(action_id)
     saved_path = context["save_current_scene"](view_scene)
     after = context["casc_tool_state"](view_scene)
     if after["ballistic_count"] != before["ballistic_count"] + 1:

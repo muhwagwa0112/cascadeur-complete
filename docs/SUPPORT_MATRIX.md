@@ -45,7 +45,7 @@ by the versioned feature manifest in the runtime implementation.
 ## Running live validation
 
 ```powershell
-uv run python scripts/fetch_live_fixtures.py        # VRM sample (VRM Public License 1.0)
+uv run python scripts/fetch_live_fixtures.py        # builds fixtures with the local Blender
 uv run python scripts/live_validate.py --all --skip-verified
 uv run python scripts/support_report.py             # writes docs/SUPPORT_STATUS.md
 ```
@@ -54,12 +54,25 @@ The run drives Cascadeur's UI (foreground window, tab switching, file dialogs),
 so do not use the machine while it runs. Fixtures are opened read-only; the first
 protected change branches the scene into a snapshot working copy.
 
-## Known UI-only rows in 2026.1.3
+## Settings, render switches and scene environment
 
-Filament environment/shadows/dynamic lights/ambient occlusion/bloom, the
-Settings window and Scene Linking exist only in Cascadeur's QML UI. The build registers no ActionManager id and no Python API for them, and
-Qt's accessibility tree for the main window cannot be enumerated reliably, so
-they stay `ui_only` rather than being driven by screen coordinates.
+`csc` writes no settings, so the host drives two parts of the UI
+(`src/cascadeur_complete/settings_ui.py`). Clicks are posted to Cascadeur's
+window; they neither move the mouse nor need the foreground.
+
+- **Settings window** (`settings_get`, `settings_set`, and the per-viewport-mode
+  switches `filament_shadows`, `filament_ambient_occlusion`, `filament_bloom`,
+  `filament_dynamic_lights`). Its export lists every setting with type, range and
+  choices. A change edits that export, imports it and exports again: the requested
+  settings must hold and no other setting may differ, otherwise the first export
+  is imported back. Importing a file with only the changed keys is not safe:
+  Cascadeur then clears the autosave folder.
+- **Scene settings panel** (`filament_environment_*`, `composition` layout). The
+  map, light intensity, direction and color are compared with
+  `scene_settings.json` of the saved scene. Cascadeur does not store the map
+  rotation, so that one is verified in the panel field only.
+
+Scene Linking and video mocap remain `ui_only`.
 
 Video export is not UI-only: File > Export > Video opens Cascadeur's own
 "Export video" form, which the host fills after verifying its layout, then waits
@@ -69,7 +82,7 @@ Python route stays unused because it crashes 2026.1.
 Blend Shape sliders have a data route: an FBX imported with blend shapes stores
 each channel as an animated `<channel>_Weight` datum on a `Blendshape <name>`
 Dynamic behaviour (`common/mesh.py`), so `blend_shape` writes those weights on a
-frame and reads them back. It has no live evidence yet (see the 2026.1.3 findings).
+frame and reads them back. It is verified on 2026.2.3 only (see the 2026.1.3 findings).
 
 ## Findings on 2026.1.3.0.15619
 
@@ -79,12 +92,11 @@ frame and reads them back. It has no live evidence yet (see the 2026.1.3 finding
   Basic on 2026.1.2. The host closes the gate (Close only; Upgrade and Sync are
   account actions left to the user), cancels the unclaimed request and returns
   `LICENSE_GATED`. Imports are validated from Blender-built fixtures instead.
-- **Timeline cycles.** `Timeline.Create cycle` leaves Cascadeur's layer
-  invariants broken on the sample scenes ("checkCycles: no keys",
-  "checkAnimatedSettings"); the scene then cannot be saved and a later edit
-  crashes. Every timeline edit (cycle, bake, stretch, interval edit/copy) now
+- **Timeline cycles.** The broken layer invariants after `Timeline.Create cycle`
+  ("checkCycles: no keys", "checkAnimatedSettings") came from this bridge, not from
+  Cascadeur; see the 2026.2.3 findings. Every timeline edit (cycle, bake, stretch, interval edit/copy) now
   proves that Cascadeur still saves the scene, and rolls back otherwise, so
-  `cycle` is reported as a failed postcondition instead of breaking the scene.
+  a failed edit is reported instead of breaking the scene.
 - **Blend shapes.** Importing a blend-shape FBX through the Python FBX loader
   crashed 2026.1.3; `blend_shape` is excluded from `--all` runs
   (`crash_risk`) and stays unverified.
@@ -96,11 +108,9 @@ frame and reads them back. It has no live evidence yet (see the 2026.1.3 finding
 - **API document gaps.** `csc.layers.Editor.normalize_sections` takes the domain
   scene and `csc.model.DataViewer.get_all_data_id` takes an object id, although
   `api_document.py` shows neither argument; the shipped scripts are authoritative.
-- **Not observable.** `layer_activate` (the timeline selection lists every item),
-  `control_picker` (`activate(session, {ObjectId: ObjectId})` has no documented
-  mapping), `collision_clean` (the sample poses have nothing to fix) and
-  `prototype_com_remove` (no sample has a prototype Center of Mass in Rig Mode)
-  have adapters but no live evidence.
+- **Not observed on this build.** `layer_activate`, `control_picker`,
+  `collision_clean` and `prototype_com_remove` had adapters but no live evidence;
+  the 2026.2.3 findings explain why.
 
 ## Findings on 2026.2.3.0.16863
 
@@ -124,3 +134,30 @@ frame and reads them back. It has no live evidence yet (see the 2026.1.3 finding
   the only `csc` symbol the bridge uses that 2026.2 removed from its 2026.1 place.
 - **Renamed UI.** The glTF windows are `Export Glb/Gltf` and
   `Import Glb/Gltf/Vrm(a)`; Root Motion is the `Motion Generation` action.
+- **Reading cycles corrupted the layer.** `CyclesViewer.get_cycles_in_frames`
+  returns cycles the layer still owns. When Python collected them, the scene could
+  no longer be saved and Cascadeur crashed soon after, so both `cycle` and the
+  read-only `cycle_query` damaged scenes that contain cycles. `find_cycle` returns
+  copies; the bridge now walks the frames with it.
+- **Track selection.** Timeline folders select as a group, so choosing one track of
+  a character selected all of them and a menu action edited every track. The bridge
+  unlinks the folders (`set_uncheckable_folder_id`) for the action and links them
+  again; `layer_activate` and `timeline_range` leave them unlinked and report which.
+- **Tool windows.** `csc.tools.ControlPicker.activate` is a Rig Mode hook and
+  `Window.Node editor turn on` opens nothing; neither shows a window.
+  `Window.Control picker` and `Window.Node editor` toggle them, and the host verifies
+  the window itself.
+- **AutoPosing state.** `AutoPosingTool.deactivate` removes the AutoPosing setup of
+  the whole character, whichever controllers it is given, and `activate` restores it
+  only within the session and only when it gets every scene object.
+  `auto_posing_state` now says so and is verified from the saved scene; before, its
+  `active` direction failed and its `inactive` direction could not be undone.
+- **Collision cleaning and foot fixing** edit frames other than the current one,
+  which the scene revision does not cover. Both compare every frame of the interval.
+- **Composition guides** are independent toggles in the Scene settings panel and
+  draw only through a scene camera.
+- **View toggles** were compared on a copy of the screen, so another application in
+  front of Cascadeur or its own notification popup could pass for a change. The
+  window now draws itself into the comparison, without taking the foreground, and a
+  small change has to last longer than the popup.
+- **Blend shapes** import and edit without the 2026.1.3 crash.

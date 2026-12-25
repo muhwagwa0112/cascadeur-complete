@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import nullcontext
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, iter_cycles, select_layers, selected_layers, transact
 
 
 def _layers(domain, requested, context):
@@ -39,13 +40,6 @@ def _keys(domain, layer_id, first=None, last=None):
     if first is None:
         return frames
     return [item for item in frames if first <= item <= last]
-
-
-def _select_interval(domain, layer_ids, first, last):
-    def apply(_model, _update, _scene, session):
-        session.take_layers_selector().set_full_selection_by_parts(layer_ids, first, last)
-
-    transact(domain.modify_with_session, "Cascadeur Complete: select interval", apply)
 
 
 def _select_objects(domain, object_ids, context):
@@ -140,11 +134,11 @@ def _assert_scene_saves(context, label):
 
 
 def _cycles(domain, layer_id, context):
-    viewer = context["csc"].layers.CyclesViewer(domain.layers_viewer().layer(layer_id))
+    layer = domain.layers_viewer().layer(layer_id)
     frames = int(domain.layers_viewer().frames_count())
     return [
         (int(item.first_active_frame_index), int(item.last_active_frame_index))
-        for item in viewer.get_cycles_in_frames(0, max(0, frames - 1))
+        for item in iter_cycles(context["csc"], layer, 0, max(0, frames - 1))
     ]
 
 
@@ -176,16 +170,16 @@ def cycle(scene, arguments, _request, context):
         frame = int(arguments["frame"])
 
     # The Timeline actions operate on the selected layers and interval, exactly
-    # like the Cycles menu; the result is read back through CyclesViewer.
+    # like the Cycles menu; the result is read back layer by layer.
     if action == "create":
         offset = str(arguments.get("offset", "none"))
         if offset not in CYCLE_ACTIONS:
             raise ValueError("cycle offset must be one of " + ", ".join(CYCLE_ACTIONS))
-        _select_interval(domain, layer_ids, first, last)
-        _call(context, CYCLE_ACTIONS[offset])
+        with selected_layers(domain, layer_ids, first, last, context["id_string"]):
+            _call(context, CYCLE_ACTIONS[offset])
     else:
-        _select_interval(domain, layer_ids, frame, frame)
-        _call(context, "Timeline.Remove cycles")
+        with selected_layers(domain, layer_ids, frame, frame, context["id_string"]):
+            _call(context, "Timeline.Remove cycles")
     observed = {context["id_string"](layer_id): _cycles(domain, layer_id, context) for layer_id in layer_ids}
     for layer_text, cycles in observed.items():
         if action == "create" and not any(start <= first and end >= last for start, end in cycles):
@@ -410,9 +404,9 @@ def interval_edit(scene, arguments, _request, context):
     first, last = _interval(domain, arguments)
     before = int(domain.layers_viewer().frames_count())
     before_keys = {context["id_string"](item): _keys(domain, item) for item in layer_ids}
-    _select_interval(domain, layer_ids, first, last)
-    _set_frame(domain, first)
-    _call(context, actions[action])
+    with selected_layers(domain, layer_ids, first, last, context["id_string"]):
+        _set_frame(domain, first)
+        _call(context, actions[action])
     after = int(domain.layers_viewer().frames_count())
     after_keys = {context["id_string"](item): _keys(domain, item) for item in layer_ids}
     width = last - first + 1
@@ -527,11 +521,11 @@ def copy_interval(scene, arguments, _request, context):
     }
     if not any(source.values()):
         raise ValueError("The source interval has no keyframes")
-    _select_interval(domain, layer_ids, first, last)
-    _call(context, "Copier.Copy interval")
+    with selected_layers(domain, layer_ids, first, last, context["id_string"]):
+        _call(context, "Copier.Copy interval")
     _set_frame(domain, target)
-    _select_interval(domain, layer_ids, target, target + (last - first))
-    _call(context, "Copier.Paste interval")
+    with selected_layers(domain, layer_ids, target, target + (last - first), context["id_string"]):
+        _call(context, "Copier.Paste interval")
     observed = {
         context["id_string"](item): [frame - target for frame in _keys(domain, item, target, target + (last - first))]
         for item in layer_ids
@@ -634,7 +628,12 @@ def tween(scene, arguments, _request, context):
     return {"mode": mode_name, "frame": frame, "factor": factor, "before": before, "after": after}, []
 
 
-def _revision_action(scene, arguments, context, action_id, label):
+def _interval_action(scene, arguments, context, action_id, label):
+    """Run a menu action on the selected interval and require changed animation there.
+
+    The scene revision covers the pose of the current frame only, so an edit of
+    other frames has to be looked for frame by frame.
+    """
     domain = context["domain_scene"](scene)
     ids = [str(item) for item in arguments.get("ids", [])]
     if ids:
@@ -642,31 +641,47 @@ def _revision_action(scene, arguments, context, action_id, label):
         if unknown:
             raise KeyError("Unknown object IDs: " + ", ".join(unknown))
         _select_objects(domain, ids, context)
+    selection = nullcontext()
     if arguments.get("first_frame") is not None:
         layer_ids = _layers(domain, arguments.get("layer_ids", []), context)
         first, last = _interval(domain, arguments)
-        _select_interval(domain, layer_ids, first, last)
-    before = context["scene_state"](context["scene_view"]() or scene)["revision"]
-    result = _call(context, action_id)
-    after = context["scene_state"](context["scene_view"]() or scene)["revision"]
-    if before == after:
-        raise AssertionError("POSTCONDITION_FAILED: " + label + " made no observable scene change")
+        selection = selected_layers(domain, layer_ids, first, last, context["id_string"])
+    else:
+        interval = domain.get_layers_selector().selection().frames_interval()
+        first = int(context["read_member"](interval, "first"))
+        last = int(context["read_member"](interval, "last"))
+    viewer = domain.model_viewer().behaviour_viewer()
+    controllers = {
+        context["id_string"](viewer.get_behaviour_owner(item))
+        for name in ("Point", "BoxView")
+        for item in viewer.get_behaviours(name)
+    }
+    frames = range(first, last + 1)
+    before = [_fingerprint(domain, controllers, frame, context) for frame in frames]
+    with selection:
+        result = _call(context, action_id)
+    after = [_fingerprint(domain, controllers, frame, context) for frame in frames]
+    changed = [frame for frame, old, new in zip(frames, before, after, strict=True) if old != new]
+    if not changed:
+        raise AssertionError(
+            f"POSTCONDITION_FAILED: {label} changed no controller in frames {first}..{last} (nothing to fix?)"
+        )
     return {
         "action_id": action_id,
-        "before_revision": before,
-        "after_revision": after,
+        "interval": [first, last],
+        "changed_frames": len(changed),
         "return_value": context["json_safe"](result),
     }, []
 
 
-@handler("editing.fix_foot", postconditions=("scene_revision_changed",))
+@handler("editing.fix_foot", postconditions=("target_animation_changed",))
 def fix_foot(scene, arguments, _request, context):
-    return _revision_action(scene, arguments, context, "View.FixFoot", "Fix foot")
+    return _interval_action(scene, arguments, context, "View.FixFoot", "Fix foot")
 
 
-@handler("physics.fix_collisions", postconditions=("scene_revision_changed",))
+@handler("physics.fix_collisions", postconditions=("target_animation_changed",))
 def fix_collisions(scene, arguments, _request, context):
-    return _revision_action(scene, arguments, context, "View.FixCollisions", "Fix collisions")
+    return _interval_action(scene, arguments, context, "View.FixCollisions", "Fix collisions")
 
 
 @handler("render.viewport_layout", postconditions=("viewport_count_equals_request",))
@@ -690,26 +705,18 @@ def activate_layer(scene, arguments, _request, context):
     frame = int(domain.get_current_frame(False))
     # Activating a layer selects its whole track (a one-frame part is rejected).
     last = max(0, int(domain.layers_viewer().frames_count()) - 1)
-
-    accepted = []
-
-    def apply(_model, _update, _scene, session):
-        # The session changer is the one pycsc uses; it reports acceptance.
-        accepted.append(session.take_layers_selector().set_full_selection_by_parts([layer_id], 0, last))
-
-    transact(domain.modify_with_session, "Cascadeur Complete: activate layer", apply)
-    if accepted and accepted[0] is False:
-        raise ValueError("Cascadeur rejected the layer selection")
-    selector = domain.get_layers_selector()
-    # all_included_layer_ids() lists the layers enabled for editing, not the
-    # timeline selection; the selection container holds the selected items.
-    selected = sorted(context["id_string"](item) for item in selector.selection().item_ids())
+    # The folders stay unlinked: relinking would select the sibling tracks again.
+    unlinked = select_layers(domain, [layer_id], 0, last, context["id_string"], "Cascadeur Complete: activate layer")
     requested = context["id_string"](layer_id)
-    if selected != [requested]:
-        raise AssertionError(
-            f"POSTCONDITION_FAILED: selected items {selected[:3]} (of {len(selected)}) after selecting {requested}"
-        )
-    return {"layer_id": requested, "frame": frame, "top_layer_id": context["id_string"](selector.top_layer_id())}, []
+    top = context["id_string"](domain.get_layers_selector().top_layer_id())
+    if top != requested:
+        raise AssertionError("POSTCONDITION_FAILED: active layer is " + top + ", requested " + requested)
+    return {
+        "layer_id": requested,
+        "frame": frame,
+        "top_layer_id": top,
+        "unlinked_folder_ids": sorted(context["id_string"](item) for item in unlinked),
+    }, []
 
 
 SECTION_FIELDS = {

@@ -81,14 +81,25 @@ def _spline_ik(s: LiveSession) -> Any:
 @scenario("twist", THREE)
 def _twist(s: LiveSession) -> Any:
     # Cascadeur refuses Twist on rig elements with a rigid body (direction
-    # point), so build an element without a direction joint and twist its box.
+    # point): build a box-only element below a parent element, and twist it
+    # towards the child of the joint it controls.
+    s.use_fixture(THREE)
     names = joints(s)
+    s.change(
+        "manual_rig",
+        "rig.rig_elements_create",
+        {"pairs": [{"joint_id": names["p1b"], "direction_joint_id": names["p2b"]}]},
+    )
     before = set(s.owners("ProtoBox"))
-    s.change("manual_rig", "rig.rig_elements_create", {"pairs": [{"joint_id": names["p3b"]}]})
+    s.change(
+        "manual_rig",
+        "rig.rig_elements_create",
+        {"pairs": [{"joint_id": names["p2b"]}], "options": {"only_box_controller": True}},
+    )
     boxes = sorted(set(s.owners("ProtoBox")) - before)
     if len(boxes) != 1:
         raise LiveValidationError(f"expected one new ProtoBox, found {len(boxes)}")
-    result = s.change("twist", "rig.twist", {"action": "set", "box_id": boxes[0], "joint_id": names["p2b"]})
+    result = s.change("twist", "rig.twist", {"action": "set", "box_id": boxes[0], "joint_id": names["p3b"]})
     s.change("twist", "rig.twist", {"action": "remove", "box_id": boxes[0]})
     return result
 
@@ -146,6 +157,23 @@ def _autoposing_props(s: LiveSession) -> Any:
 def _snap_rig(s: LiveSession) -> Any:
     ensure_rig_mode(s)
     return s.change("snap_rig", "rig.snap", {"id": element(s, "forearm", "_l")})
+
+
+@scenario("snap_joint", RIGMODE)
+def _snap_joint(s: LiveSession) -> Any:
+    # Only a virtual joint can follow its rig element: build one, move the element, snap.
+    ensure_rig_mode(s)
+    parent = joints(s).get("hand_r") or next(iter(joints(s).values()))
+    joint = s.change("virtual_joint_create", "rig.virtual_joint", {"joint_id": parent})["created_id"]
+    created = s.change("manual_rig", "rig.rig_elements_create", {"pairs": [{"joint_id": joint}]})
+    rig_element = created["created_rig_element_ids"][0]
+    old = s.read("transform_get", "animation.transform_get", {"ids": [rig_element], "space": "global"})[0]["position"]
+    s.change(
+        "transform_set",
+        "animation.transform_set",
+        {"ids": [rig_element], "position": [old[0] + 5.0, old[1], old[2]], "space": "global"},
+    )
+    return s.change("snap_joint", "rig.snap", {"id": joint})
 
 
 def _hinge_pair(s: LiveSession) -> list[str]:
@@ -220,20 +248,6 @@ def _fulcrum_groups(s: LiveSession) -> Any:
     ensure_rig_mode(s)
     members = [element(s, "foot", "_l"), element(s, "toe", "_l")]
     return s.change("prototype_fulcrum_groups", "rig.fulcrum_group", {"rig_element_ids": members})
-
-
-@scenario("prototype_com_remove", RIGMODE)
-def _proto_com_remove(s: LiveSession) -> Any:
-    ensure_rig_mode(s)
-    centers = s.owners("ProtoCenterOfMass")
-    if not centers:
-        # The 2026.1.3 Cascy sample has none in Rig Mode; try the UE5 Manny sample.
-        s.use_fixture("fixture.rigmode.ue5")
-        ensure_rig_mode(s)
-        centers = s.owners("ProtoCenterOfMass")
-    if not centers:
-        raise LiveValidationError("neither Cascy nor UE5 Manny has a prototype Center of Mass in Rig Mode")
-    return s.change("prototype_com_remove", "rig.proto_center_of_mass_remove", {"center_of_mass_ids": centers[:1]})
 
 
 def _manual_point(s: LiveSession, target: str) -> str:
@@ -352,6 +366,17 @@ def _rig_json_import(s: LiveSession) -> Any:
         s.change("rig_mode_on", "rig.mode", {}, timeout=300)
     source = str(CASCADEUR_ROOT / "resources/scripts/test_data/rig/Ded.json")
     return s.change("rig_json_import", "rig.json_import", {"path": source}, timeout=300)
+
+
+@scenario("prototype_com_remove", "fixture.test.ded")
+def _proto_com_remove(s: LiveSession) -> Any:
+    # Ded.json defines prototype centers of mass; no sample scene has one in Rig Mode.
+    if not s.owners("ProtoCenterOfMass"):
+        _rig_json_import(s)
+    centers = sorted(s.owners("ProtoCenterOfMass"))
+    if not centers:
+        raise LiveValidationError("the Ded rig JSON created no prototype Center of Mass")
+    return s.change("prototype_com_remove", "rig.proto_center_of_mass_remove", {"center_of_mass_ids": centers[:1]})
 
 
 @scenario("root_constraint", RIGMODE)

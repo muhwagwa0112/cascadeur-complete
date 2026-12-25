@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import time
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -168,8 +169,8 @@ def active_scene_title() -> str | None:
 def capture_window_sample(columns: int = 160, rows: int = 90) -> list[int] | None:
     """Capture the main Cascadeur window and return per-cell brightness extremes.
 
-    The window is brought to the foreground first so the screen copy shows the
-    rendered viewport and panels rather than an overlapping window.
+    The window draws itself into a bitmap, so it neither needs the foreground nor
+    picks up another application that covers it.
     """
     import ctypes
     from ctypes import wintypes
@@ -180,9 +181,9 @@ def capture_window_sample(columns: int = 160, rows: int = 90) -> list[int] | Non
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
     handle = max(handles, key=lambda item: user32.GetWindowTextLengthW(item))
-    user32.ShowWindow(handle, 9)
-    user32.SetForegroundWindow(handle)
-    time.sleep(0.3)
+    if user32.IsIconic(handle):
+        user32.ShowWindow(handle, 4)  # SW_SHOWNOACTIVATE: a minimized window has no content
+        time.sleep(0.5)
     rect = wintypes.RECT()
     user32.GetWindowRect(handle, ctypes.byref(rect))
     width, height = rect.right - rect.left, rect.bottom - rect.top
@@ -193,7 +194,8 @@ def capture_window_sample(columns: int = 160, rows: int = 90) -> list[int] | Non
     bitmap = gdi32.CreateCompatibleBitmap(screen, width, height)
     previous = gdi32.SelectObject(memory, bitmap)
     try:
-        gdi32.BitBlt(memory, 0, 0, width, height, screen, rect.left, rect.top, 0x00CC0020)
+        if not user32.PrintWindow(handle, memory, 2):  # PW_RENDERFULLCONTENT
+            return None
 
         class BitmapInfoHeader(ctypes.Structure):
             _fields_ = [
@@ -242,12 +244,35 @@ def capture_window_sample(columns: int = 160, rows: int = 90) -> list[int] | Non
     return maxima + minima
 
 
-def sample_difference(before: list[int] | None, after: list[int] | None, threshold: int = 24) -> float:
-    """Return the fraction of sampled pixels whose brightness changed noticeably."""
-    if not before or not after or len(before) != len(after):
-        return 0.0
-    changed = sum(1 for left, right in zip(before, after, strict=True) if abs(left - right) > threshold)
-    return changed / len(before)
+def lasting_change(
+    before: list[int] | None,
+    capture: Callable[[], list[int] | None] = capture_window_sample,
+    *,
+    threshold: int = 24,
+    seconds: float = 8.0,
+    obvious: float = 0.02,
+) -> float:
+    """Return the fraction of samples that changed since ``before`` and stay changed.
+
+    A trajectory mode or a guide changes only a few cells, while Cascadeur's
+    notification popup covers about half a percent of the window and comes and
+    goes every few seconds. A change too large for the popup counts at once; a
+    smaller one has to hold for longer than the popup stays in either state.
+    """
+    changed: set[int] | None = None
+    deadline = time.monotonic() + seconds
+    while True:
+        after = capture()
+        if not before or not after or len(before) != len(after):
+            return 0.0
+        pairs = enumerate(zip(before, after, strict=True))
+        now = {index for index, (old, new) in pairs if abs(old - new) > threshold}
+        if len(now) >= obvious * len(before):
+            return len(now) / len(before)
+        changed = now if changed is None else changed & now
+        if not changed or time.monotonic() >= deadline:
+            return len(changed) / len(before)
+        time.sleep(0.5)
 
 
 def cycle_scene_tab() -> None:

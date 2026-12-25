@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..handler_registry import handler
+from ..handler_registry import handler, read_casc_data
 
 
 @handler(
@@ -188,3 +188,16 @@ def render_to_file(_scene, arguments, _request, context):
         "scheduled": True,
         "parameters": settings,
     }, []
+
+
+@handler("render.environment")
+def environment(_scene, arguments, _request, context):
+    """Save the scene and return the environment light it now holds.
+
+    ``csc`` has no setter for the scene's environment, so the host fills the
+    Scene settings panel first and compares the saved values with the request.
+    """
+    path = context["save_current_scene"](context["scene_view"]())
+    data = read_casc_data(path, "scene/scene_settings.json")
+    names = ("Environment", "LightDirection", "LightColor", "LightIntensity")
+    return {"field": str(arguments["field"]), "scene_settings": {name: data[name] for name in names}}, []

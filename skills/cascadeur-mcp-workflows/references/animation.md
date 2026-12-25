@@ -55,7 +55,7 @@ Animation Unbaking is staged:
 
 Call `animation_unbaking_prepare(step=...)` for one documented stage at a time. Verify keys/interpolation after each stage rather than treating the three stages as an opaque batch.
 
-Trajectory display and modes, Ghost, Fixing, Hiding, Tween, Interval Edit, Copy Animation, Graph edit, Bake, Stretch, fulcrum marking and playback are adapter-bound (see [adapter-features.md](adapter-features.md)). View toggles are verified by a rendered-window change, playback by sampling the playhead. Still check `feature_describe`: a feature without live evidence on this build reports `unhealthy`.
+Trajectory display and modes, Ghost, Fixing, Hiding, Tween, Interval Edit, Copy Animation, Graph edit, Bake, Stretch, fulcrum marking and playback are adapter-bound (see [adapter-features.md](adapter-features.md)). Trajectories draw only for the selected points over the selected timeline interval, and ballistic trajectories and their ghosts only in the `PointController` view mode. View toggles are verified by a rendered-window change, playback by sampling the playhead. Still check `feature_describe`: a feature without live evidence on this build reports `unhealthy`.
 
 ## Mirror and cycles
 
@@ -66,7 +66,7 @@ Use `mirror_prepare` with explicit Box-controller IDs and either:
 
 The default mirror plane is normal `[1, 0, 0]` through origin `[0, 0, 0]`. Override it only when the character/world plane is known. Commit and compare paired controllers at key frames.
 
-Use `cycle_list` to diagnose existing cycles and `feature_prepare("cycle", {"layer_ids", "first_frame", "last_frame"})` to create one. Do not approximate a cycle by duplicating keys.
+Use `cycle_list` to diagnose existing cycles and `feature_prepare("cycle", {"layer_ids", "first_frame", "last_frame"})` to create one. Both frames must be keyframes on every requested layer. Do not approximate a cycle by duplicating keys.
 
 ## AutoPosing
 

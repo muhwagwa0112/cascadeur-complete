@@ -180,11 +180,11 @@ def test_ui_only_feature_returns_exact_gate_without_bridge_dispatch(tmp_path):
     bridge = FakeBridge(paths.snapshots)
     svc = CascadeurService(paths, client=bridge)
 
-    result = svc.prepare_change("settings_set", "action.Settings", {})
+    result = svc.prepare_change("scene_linking", "tool.LinkedScenes", {})
 
     assert result["ok"] is False
     assert result["error_code"] == "UI_LOCKED"
-    assert "action.Settings" in result["error_message"]
+    assert "tool.LinkedScenes" in result["error_message"]
     assert bridge.calls == []
 
 

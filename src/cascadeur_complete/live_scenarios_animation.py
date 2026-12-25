@@ -169,7 +169,14 @@ def _cycle(s: LiveSession) -> Any:
     if best is None:
         raise LiveValidationError("no layer has three keyframes")
     first, last, sharing = best
-    return s.change("cycle", "timeline.cycle", {"layer_ids": sharing, "first_frame": first, "last_frame": last})
+    created = s.change("cycle", "timeline.cycle", {"layer_ids": sharing, "first_frame": first, "last_frame": last})
+    # Reading cycles once corrupted the layers: the scene must still save afterwards.
+    listed = s.read("cycle_query", "animation.cycle_query", {"action": "list", "layer_ids": sharing})["count"]
+    s.change("scene_save", "scene.save", {})
+    if listed != len(sharing):
+        raise LiveValidationError(f"{listed} cycles listed on {len(sharing)} layers")
+    s.use_fixture(BACKFLIP)  # the generators that follow need tracks without cycles
+    return created
 
 
 @scenario("bake", BACKFLIP)
@@ -285,23 +292,18 @@ def _inbetweening(s: LiveSession) -> Any:
 
 @scenario("auto_posing", BACKFLIP)
 def _auto_posing(s: LiveSession) -> Any:
-    # AutoPosing re-solves controllers that carry an AutoPosingLink, so move a
-    # hand controller without one (a free input for the AutoPosing update).
-    candidates = s.objects_of_type("Box") + s.objects_of_type("Point")
-    behaviours = s.behaviour_names([item["id"] for item in candidates])
-    free = sorted(
-        (item for item in candidates if "AutoPosingLink" not in behaviours[item["id"]]),
-        key=lambda item: (not any(part in item["name"] for part in ("hand", "arm")), item["name"]),
-    )
-    free = [item["id"] for item in free]
-    if not free:
-        raise LiveValidationError("every controller is driven by AutoPosing")
-    box = free[0]
-    current = s.read("transform_get", "animation.transform_get", {"ids": [box], "space": "global"})[0]["position"]
-    s.change("selection_set", "selection.set", {"ids": [box]})
-    moved = [current[0] + 0.2, current[1] + 0.2, current[2]]
-    s.change("transform_set", "animation.transform_set", {"ids": [box], "position": moved, "space": "global"})
+    # Update re-solves the pose of the character that owns the selected controller.
+    points = [item["id"] for item in s.objects_of_type("Point") if item["name"].startswith("hand_AdditionalPoint")]
+    s.change("selection_set", "selection.set", {"ids": points[:1]})
     return s.change("auto_posing", "generation.auto_posing", {"action": "update"})
+
+
+@scenario("auto_posing_state", BACKFLIP)
+def _auto_posing_state(s: LiveSession) -> Any:
+    hand = next(item["id"] for item in s.objects_of_type("Box") if "hand" in item["name"])
+    off = s.change("auto_posing_state", "generation.auto_posing_state", {"state": "inactive", "ids": [hand]})
+    on = s.change("auto_posing_state", "generation.auto_posing_state", {"state": "active"})
+    return {"off": off, "on": on}
 
 
 @scenario("mirror", BACKFLIP)
@@ -325,7 +327,9 @@ def _fixing(s: LiveSession) -> Any:
 
 @scenario("collision_clean", BACKFLIP)
 def _collision_clean(s: LiveSession) -> Any:
-    return s.change("collision_clean", "physics.fix_collisions", {"first_frame": 0, "last_frame": 40})
+    s.use_fixture(BACKFLIP)  # earlier scenarios may have cleaned the contact already
+    # The character is airborne until it lands around frame 50; only then is there a floor to clean.
+    return s.change("collision_clean", "physics.fix_collisions", {"first_frame": 50, "last_frame": 70})
 
 
 @scenario("ballistic", BACKFLIP)
@@ -351,3 +355,45 @@ def _auto_physics(s: LiveSession) -> Any:
 def _blender_export(s: LiveSession) -> Any:
     s.use_fixture(BACKFLIP)  # FBX export rejects duplicate names (retargeting imports a second Cascy)
     return s.change("blender_export", "io.export_fbx", {"path": s.output("blender.fbx")}, timeout=360)
+
+
+# -- direct key writes and evaluated samples (used by the mocap cleanup workflow) ------
+
+
+def _transform(s: LiveSession, object_id: str, space: str) -> dict[str, Any]:
+    arguments = {"ids": [object_id], "frame": 0, "space": space}
+    return s.read("transform_get", "animation.transform_get", arguments)[0]
+
+
+@scenario("rotation_keys", BACKFLIP)
+def _rotation_keys(s: LiveSession) -> Any:
+    hand = s.object_named("hand_Box_l")
+    euler = _transform(s, hand, "local")["rotation"]["euler_xyz_radians"]
+    write = {"id": hand, "frame": 0, "rotation_euler_xyz_radians": [euler[0] + 0.05, *euler[1:]]}
+    return s.change("rotation_keys", "animation.rotation_keys_set", {"space": "local", "writes": [write]})
+
+
+@scenario("position_keys", BACKFLIP)
+def _position_keys(s: LiveSession) -> Any:
+    point = s.object_named("hand_DirectionPoint_l")
+    position = _transform(s, point, "global")["position"]
+    write = {"id": point, "frame": 0, "position": [position[0] + 0.5, *position[1:]]}
+    # The rig keeps a direction point at a fixed distance, so it settles near the request.
+    arguments = {"space": "global", "tolerance_cm": 10.0, "writes": [write]}
+    return s.change("position_keys", "animation.position_keys_set", arguments)
+
+
+@scenario("interpolation_refresh", BACKFLIP)
+def _interpolation_refresh(s: LiveSession) -> Any:
+    hand = s.object_named("hand_Box_l")
+    before = _transform(s, hand, "local")["rotation"]
+    refreshed = s.change("interpolation_refresh", "animation.interpolation_refresh", {})
+    if _transform(s, hand, "local")["rotation"] != before:
+        raise LiveValidationError("refreshing the interpolation changed a keyed value")
+    return refreshed
+
+
+@scenario("mesh_sample", BACKFLIP)
+def _mesh_sample(s: LiveSession) -> Any:
+    mesh = s.objects_of_type("Mesh Object")[0]["id"]
+    return s.read("mesh_sample", "animation.mesh_sample", {"id": mesh, "frames": [0, 5], "name": "live-validation"})

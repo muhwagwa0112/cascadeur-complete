@@ -91,11 +91,11 @@ BINDINGS: tuple[AdapterBinding, ...] = (
             "frame": "int",
         },
     ),
-    _b("fixing", "editing.fix_foot", ("scene_revision_changed",), arguments={"ids": "IDs", **LAYER_INTERVAL}),
+    _b("fixing", "editing.fix_foot", ("target_animation_changed",), arguments={"ids": "IDs", **LAYER_INTERVAL}),
     _b(
         "collision_clean",
         "physics.fix_collisions",
-        ("scene_revision_changed",),
+        ("target_animation_changed",),
         arguments={"ids": "IDs", **LAYER_INTERVAL},
     ),
     # -- timeline -----------------------------------------------------------------
@@ -136,8 +136,11 @@ BINDINGS: tuple[AdapterBinding, ...] = (
     _b(
         "auto_posing_state",
         "generation.auto_posing_state",
-        ("auto_posing_state_dispatched",),
-        arguments={"state": "active|inactive", "ids": "controller object IDs"},
+        ("auto_posing_state_equals_request",),
+        arguments={
+            "state": "active|inactive (inactive applies to whole characters; active restores them in the same session)",
+            "ids": "a controller of each character to switch off",
+        },
     ),
     _b("close_working_tabs", "scene.close_working_tabs", ("working_tabs_closed",)),
     _b("dialog_probe", "system.dialog_probe", ("probe_dialog_shown",), arguments={"token": "string echoed back"}),
@@ -554,7 +557,13 @@ BINDINGS: tuple[AdapterBinding, ...] = (
     # -- view toggles (whitelisted action, host-verified rendered change) ----------
     _b("silhouette", "view.silhouette", VIEW, arguments=SELECT, gap=True, mode=UIA),
     _b("grid", "view.isometric_grid", VIEW, mode=UIA),
-    _b("composition", "view.composition", VIEW, mode=UIA),
+    _b(
+        "composition",
+        "view.composition",
+        VIEW,
+        arguments={"layout": "golden|diagonal|grid toggles that guide; omit it to toggle the whole overlay"},
+        mode=UIA,
+    ),
     _b("trajectory", "view.trajectory", VIEW, arguments=SELECT, mode=UIA),
     _b("trajectory_translation", "view.trajectory_translate", VIEW, arguments=SELECT, gap=True, mode=UIA),
     _b("trajectory_rotation", "view.trajectory_rotate", VIEW, arguments=SELECT, gap=True, mode=UIA),
@@ -570,8 +579,72 @@ BINDINGS: tuple[AdapterBinding, ...] = (
         arguments={**SELECT, "mode": "keyframe|neighbor|next|previous|selected|disable"},
         mode=UIA,
     ),
-    _b("node_editor", "view.node_editor", VIEW, arguments={"state": "on|off"}, gap=True, mode=UIA),
-    _b("control_picker", "view.control_picker", VIEW, arguments={"state": "on|off"}, mode=UIA),
+    _b(
+        "node_editor",
+        "view.node_editor",
+        ("tool_window_equals_request",),
+        arguments={"state": "on|off"},
+        gap=True,
+        mode=UIA,
+    ),
+    _b(
+        "control_picker",
+        "view.control_picker",
+        ("tool_window_equals_request",),
+        arguments={"state": "on|off"},
+        mode=UIA,
+    ),
+    # -- settings (Settings window import/export, Scene settings panel) -------------
+    _b(
+        "settings_get",
+        "system.settings_read",
+        ("settings_listed",),
+        arguments={"query": "words the setting path must contain", "limit": "int (default 100)"},
+        mode=UIA,
+        mutation=False,
+    ),
+    _b(
+        "settings_set",
+        "system.settings_set",
+        ("settings_equal_request", "other_settings_unchanged"),
+        arguments={"values": '{"SECTION/Key": value}; settings_get lists names, types and ranges'},
+        mode=UIA,
+    ),
+    *(
+        _b(
+            feature_id,
+            "system.settings_set",
+            ("settings_equal_request", "other_settings_unchanged"),
+            fixed={"switch": switch},
+            arguments={"enabled": "bool", "mode": "View|AutoPosing|PointController|Controller|Joint|Mesh|Rigging"},
+            gap=True,
+            mode=UIA,
+        )
+        for feature_id, switch in (
+            ("filament_ambient_occlusion", "Ambient Occlusion"),
+            ("filament_bloom", "Bloom"),
+            ("filament_dynamic_lights", "Dynamic Lights"),
+            ("filament_shadows", "Shadows"),
+        )
+    ),
+    *(
+        _b(
+            "filament_environment_" + field_name,
+            "render.environment",
+            ("environment_equals_request",),
+            fixed={"field": field_name},
+            arguments={"value": value},
+            gap=True,
+            mode=UIA,
+        )
+        for field_name, value in (
+            ("color", "light color like #e5e5e5"),
+            ("direction", "light direction [x, y, z]"),
+            ("intensity", "light intensity in [0, 1]"),
+            ("map", "absolute path of an equirectangular map, or an empty string"),
+            ("rotation", "map rotation in [0, 360] degrees"),
+        )
+    ),
     # -- external DCC (target application verifies the import) ---------------------
     _b(
         "blender_export",

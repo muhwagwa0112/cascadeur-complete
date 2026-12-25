@@ -20,7 +20,7 @@ Check `feature_describe` for the live state: only `available` rows have live evi
 | Feature | Name | Operation | Arguments | Fixed | Postconditions |
 |---|---|---|---|---|---|
 | `copy_animation` | Copy | `timeline.copy_interval` | `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int, `target_frame`: int | — | `destination_keys_match_source` |
-| `fixing` | Fixing | `editing.fix_foot` | `ids`: IDs, `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int | — | `scene_revision_changed` |
+| `fixing` | Fixing | `editing.fix_foot` | `ids`: IDs, `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int | — | `target_animation_changed` |
 | `ghost` | Ghost | `view.ghost` | `ids`: optional objects to select first, `mode`: keyframe\|neighbor\|next\|previous\|selected\|disable | — | `viewport_render_changed` |
 | `hiding` | Hiding | `objects.visibility` | `ids`: object IDs, `values`: {"visibility": ObjectVisibility enum int} | — | `behaviour_values_equal_request` |
 | `interval_edit` | Interval edit | `timeline.interval_edit` | `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int, `action`: add\|remove | — | `frame_count_changed_by_request` |
@@ -39,7 +39,7 @@ Check `feature_describe` for the live state: only `available` rows have live evi
 | `interpolation_refresh` | Interpolation refresh | `animation.interpolation_refresh` | — | — | `interpolation_refreshed` |
 | `layer_activate` | Activate layer | `layer.activate` | `layer_id`: layer GUID | — | `active_layer_equals_request` |
 | `mesh_sample` | Sample skinned mesh | `animation.mesh_sample` | `frames`: frame numbers to sample, `name`: file stem under state/mesh (A-Z, a-z, 0-9, _ or -), `id`: mesh object ID (default: the scene's single mesh) | — | `mesh_sample_written` |
-| `node_editor` | Node Editor | `view.node_editor` | `state`: on\|off | — | `viewport_render_changed` |
+| `node_editor` | Node Editor | `view.node_editor` | `state`: on\|off | — | `tool_window_equals_request` |
 | `position_keys` | Position keys | `animation.position_keys_set` | `writes`: [{id, frame (existing key), position}], `space`: global\|local (default global) | — | `position_keys_equal_request` |
 | `rotation_keys` | Rotation keys | `animation.rotation_keys_set` | `writes`: [{id, frame (existing key), rotation_euler_xyz_radians (local)}] | — | `rotation_keys_equal_request` |
 | `silhouette` | Silhouette mode | `view.silhouette` | `ids`: optional objects to select first | — | `viewport_render_changed` |
@@ -55,7 +55,7 @@ Check `feature_describe` for the live state: only `available` rows have live evi
 
 | Feature | Name | Operation | Arguments | Fixed | Postconditions |
 |---|---|---|---|---|---|
-| `auto_posing_state` | AutoPosing state | `generation.auto_posing_state` | `state`: active\|inactive, `ids`: controller object IDs | — | `auto_posing_state_dispatched` |
+| `auto_posing_state` | AutoPosing state | `generation.auto_posing_state` | `state`: active\|inactive (inactive applies to whole characters; active restores them in the same session), `ids`: a controller of each character to switch off | — | `auto_posing_state_equals_request` |
 | `autoposing_props` | AutoPosing props | `rig.autoposing_props` | `rig_element_ids`: IDs, `enabled`: bool | — | `autoposing_names_equal_request` |
 | `finger_auto_posing` | Finger AutoPosing | `view.fingers_drawing` | `ids`: optional objects to select first | — | `viewport_render_changed` |
 | `fulcrum_cleaning` | Fulcrum cleaning | `timeline.fulcrum` | `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int | `state=Free` | `key_fixation_equals_request` |
@@ -76,7 +76,7 @@ Check `feature_describe` for the live state: only `available` rows have live evi
 | `autophysics_separation_motion` | AutoPhysics Separation of Motion | `physics.separation_motion` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value}, `add_missing`: bool | — | `behaviour_values_equal_request` |
 | `autophysics_smooth_rotation` | AutoPhysics Smooth Rotation | `physics.autophysics_smooth_rotation` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value} | — | `behaviour_values_equal_request` |
 | `autophysics_smooth_trajectory` | AutoPhysics Smooth Trajectory | `physics.autophysics_smooth_trajectory` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value} | — | `behaviour_values_equal_request` |
-| `collision_clean` | Collision clean | `physics.fix_collisions` | `ids`: IDs, `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int | — | `scene_revision_changed` |
+| `collision_clean` | Collision clean | `physics.fix_collisions` | `ids`: IDs, `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int | — | `target_animation_changed` |
 | `fulcrum` | Fulcrum | `timeline.fulcrum` | `layer_ids`: layer GUIDs (default: all), `first_frame`: int, `last_frame`: int | `state=Fulcrum` | `key_fixation_equals_request` |
 | `penetration_clean` | Penetration cleaning | `physics.penetration_cleaning` | `ids`: IDs, `enabled`: bool | — | `behaviour_presence_equals_request` |
 | `ragdoll` | Ragdoll | `physics.ragdoll` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value}, `add_missing`: bool | — | `behaviour_values_equal_request` |
@@ -123,7 +123,16 @@ Check `feature_describe` for the live state: only `available` rows have live evi
 |---|---|---|---|---|---|
 | `camera_settings` | Camera settings | `render.camera_settings` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value} | — | `behaviour_values_equal_request` |
 | `camera_textures` | Camera textures | `render.camera_texture` | `camera_id`: camera object, `paths`: image files (one per frame), `start_frame`: int | — | `camera_texture_paths_equal_request` |
-| `composition` | Composition | `view.composition` | — | — | `viewport_render_changed` |
+| `composition` | Composition | `view.composition` | `layout`: golden\|diagonal\|grid toggles that guide; omit it to toggle the whole overlay | — | `viewport_render_changed` |
+| `filament_ambient_occlusion` | Filament ambient occlusion | `system.settings_set` | `enabled`: bool, `mode`: View\|AutoPosing\|PointController\|Controller\|Joint\|Mesh\|Rigging | `switch=Ambient Occlusion` | `settings_equal_request`, `other_settings_unchanged` |
+| `filament_bloom` | Filament bloom | `system.settings_set` | `enabled`: bool, `mode`: View\|AutoPosing\|PointController\|Controller\|Joint\|Mesh\|Rigging | `switch=Bloom` | `settings_equal_request`, `other_settings_unchanged` |
+| `filament_dynamic_lights` | Filament dynamic lights | `system.settings_set` | `enabled`: bool, `mode`: View\|AutoPosing\|PointController\|Controller\|Joint\|Mesh\|Rigging | `switch=Dynamic Lights` | `settings_equal_request`, `other_settings_unchanged` |
+| `filament_environment_color` | Filament environment color | `render.environment` | `value`: light color like #e5e5e5 | `field=color` | `environment_equals_request` |
+| `filament_environment_direction` | Filament environment direction | `render.environment` | `value`: light direction [x, y, z] | `field=direction` | `environment_equals_request` |
+| `filament_environment_intensity` | Filament environment intensity | `render.environment` | `value`: light intensity in [0, 1] | `field=intensity` | `environment_equals_request` |
+| `filament_environment_map` | Filament environment HDR/map | `render.environment` | `value`: absolute path of an equirectangular map, or an empty string | `field=map` | `environment_equals_request` |
+| `filament_environment_rotation` | Filament environment rotation | `render.environment` | `value`: map rotation in [0, 360] degrees | `field=rotation` | `environment_equals_request` |
+| `filament_shadows` | Filament shadows | `system.settings_set` | `enabled`: bool, `mode`: View\|AutoPosing\|PointController\|Controller\|Joint\|Mesh\|Rigging | `switch=Shadows` | `settings_equal_request`, `other_settings_unchanged` |
 | `grid` | Grid | `view.isometric_grid` | — | — | `viewport_render_changed` |
 | `material` | Filament Material | `render.material` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value} | — | `behaviour_values_equal_request` |
 | `material_textures` | Material textures | `render.material_textures` | `ids`: object IDs (defaults to every owner of the behaviour), `values`: {property: value} | — | `behaviour_values_equal_request` |
@@ -161,10 +170,12 @@ Check `feature_describe` for the live state: only `available` rows have live evi
 | Feature | Name | Operation | Arguments | Fixed | Postconditions |
 |---|---|---|---|---|---|
 | `blender_export` | Blender export | `io.export_fbx` | `path`: absolute .fbx path | `target=blender` | `output_file`, `nonzero_bytes`, `target_import_verified` |
-| `control_picker` | Control Picker | `view.control_picker` | `state`: on\|off | — | `viewport_render_changed` |
+| `control_picker` | Control Picker | `view.control_picker` | `state`: on\|off | — | `tool_window_equals_request` |
 
 ## System
 
 | Feature | Name | Operation | Arguments | Fixed | Postconditions |
 |---|---|---|---|---|---|
 | `dialog_probe` | Dialog probe | `system.dialog_probe` | `token`: string echoed back | — | `probe_dialog_shown` |
+| `settings_get` | Settings get | `system.settings_read` | `query`: words the setting path must contain, `limit`: int (default 100) | — | `settings_listed` |
+| `settings_set` | Settings set | `system.settings_set` | `values`: {"SECTION/Key": value}; settings_get lists names, types and ranges | — | `settings_equal_request`, `other_settings_unchanged` |

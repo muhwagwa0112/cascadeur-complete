@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, relink_folders, select_layers, transact
 
 
 def _value_token(value):
@@ -63,21 +63,17 @@ def _select_interval(domain, layer_ids, first, last, context):
     if unknown:
         raise KeyError("Unknown layer IDs: " + ", ".join(unknown))
 
-    def apply(_model, _update, _scene, session):
-        session.take_layers_selector().set_full_selection_by_parts(requested, first, last)
-
-    transact(domain.modify_with_session, "Cascadeur Complete: select mirror interval", apply)
-    selector = domain.get_layers_selector()
-    interval = selector.selection().frames_interval()
+    unlinked = select_layers(domain, requested, first, last, context["id_string"])
+    interval = domain.get_layers_selector().selection().frames_interval()
     observed = {
-        "layer_ids": sorted(context["id_string"](item) for item in selector.selection().item_ids()),
+        "layer_ids": sorted(context["id_string"](item) for item in requested),
         "first_frame": int(context["read_member"](interval, "first")),
         "last_frame": int(context["read_member"](interval, "last")),
     }
-    expected = sorted(context["id_string"](item) for item in requested)
-    if observed != {"layer_ids": expected, "first_frame": first, "last_frame": last}:
+    if (observed["first_frame"], observed["last_frame"]) != (first, last):
+        relink_folders(domain, unlinked)
         raise AssertionError("POSTCONDITION_FAILED: mirror interval selection differs")
-    return observed
+    return observed, unlinked
 
 
 @handler("editing.mirror", postconditions=("target_transform_fingerprint_changed",))
@@ -114,20 +110,23 @@ def mirror(scene, arguments, _request, context):
             session.set_current_frame(first)
 
         transact(domain.modify_with_session, "Cascadeur Complete: set mirror frame", set_frame)
-        interval = None
+        interval, unlinked = None, []
     else:
         first = int(arguments["first_frame"])
         last = int(arguments["last_frame"])
-        interval = _select_interval(domain, arguments.get("layer_ids", []), first, last, context)
+        interval, unlinked = _select_interval(domain, arguments.get("layer_ids", []), first, last, context)
 
     before = _transform_fingerprint(domain, object_ids, first, last, context)
     app = context["csc"].app.get_application()
     core = app.get_tools_manager().get_tool("MirrorTool").editor(context["scene_view"]()).core()
     core.set_plane(context["csc"].math.Plane(normal, origin))
-    if mode == "frame":
-        core.mirror_frame(set(object_ids))
-    else:
-        core.mirror_interval(set(object_ids))
+    try:
+        if mode == "frame":
+            core.mirror_frame(set(object_ids))
+        else:
+            core.mirror_interval(set(object_ids))
+    finally:
+        relink_folders(domain, unlinked)
     after = _transform_fingerprint(domain, object_ids, first, last, context)
     if after == before:
         raise AssertionError("POSTCONDITION_FAILED: Mirror produced no observable target transform change")

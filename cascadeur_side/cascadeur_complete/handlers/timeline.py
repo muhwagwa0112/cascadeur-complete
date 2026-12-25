@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, select_layers
 
 
 @handler("timeline.range", postconditions=("selected_interval_equals_requested",))
@@ -19,10 +19,8 @@ def select_interval(scene, arguments, _request, context):
     if unknown:
         raise KeyError("Unknown layer IDs: " + ", ".join(unknown))
 
-    def apply(_model, _update, _scene, session):
-        session.take_layers_selector().set_full_selection_by_parts(layer_ids, first, last)
-
-    transact(domain.modify_with_session, "Cascadeur Complete: select timeline interval", apply)
+    # The folders stay unlinked: relinking would widen the requested selection.
+    unlinked = select_layers(domain, layer_ids, first, last, context["id_string"])
     selector = domain.get_layers_selector()
     observed_ids = {context["id_string"](item) for item in selector.all_included_layer_ids()}
     interval = selector.selection().frames_interval()
@@ -35,4 +33,5 @@ def select_interval(scene, arguments, _request, context):
         "layer_ids": sorted(observed_ids),
         "first_frame": observed_first,
         "last_frame": observed_last,
+        "unlinked_folder_ids": sorted(context["id_string"](item) for item in unlinked),
     }, []

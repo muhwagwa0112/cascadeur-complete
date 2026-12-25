@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, read_casc_data, selected_layers, transact
 
 
 def _read(value, name, context):
@@ -157,7 +157,7 @@ def retargeting(scene, arguments, _request, context):
     paste applies them to the whole character owning the target point. The
     target character's layer must change on at least one copied frame.
     """
-    from .timeline_edit import _call, _fingerprint, _select_interval, _select_objects
+    from .timeline_edit import _call, _fingerprint, _select_objects
 
     domain = context["domain_scene"](scene)
     source = str(arguments["source_point_id"])
@@ -187,9 +187,10 @@ def retargeting(scene, arguments, _request, context):
     frames = range(first, last + 1)
     before = [_fingerprint(domain, target_objects, frame, context) for frame in frames]
 
-    _select_interval(domain, [source_layer], first, last)
-    _select_objects(domain, [source], context)
-    _call(context, "View.Retargeting_Copy")
+    # Copy takes the frames of the whole character, so every track is selected.
+    with selected_layers(domain, list(layers.all_layer_ids()), first, last, context["id_string"]):
+        _select_objects(domain, [source], context)
+        _call(context, "View.Retargeting_Copy")
     _select_objects(domain, [target], context)
     _call(context, "View.Retargeting_Paste")
 
@@ -206,35 +207,64 @@ def retargeting(scene, arguments, _request, context):
     }, []
 
 
-@handler("generation.auto_posing_state", postconditions=("auto_posing_state_dispatched",))
-def auto_posing_state(scene, arguments, _request, context):
-    """Activate or deactivate AutoPosing for explicit controllers.
+def _auto_posing_characters(view_scene, context):
+    path = context["save_current_scene"](view_scene)
+    return sorted(str(core["name"]) for core in read_casc_data(path, "tool/auto_posing.json").get("cores", []))
 
-    Controllers with an AutoPosingLink (e.g. Quick Rig fingers) are re-solved
-    by AutoPosing after every change, which silently replaces keyed values
-    written through the data editor. Deactivating them keeps such edits;
-    activating hands them back to the solver. Cascadeur exposes no getter for
-    the per-object state, so persistence of later edits is verified by the
-    host's settled read-back instead.
+
+@handler("generation.auto_posing_state", postconditions=("auto_posing_state_equals_request",))
+def auto_posing_state(scene, arguments, _request, context):
+    """Take the characters of the given controllers out of AutoPosing, or put them back.
+
+    Controllers AutoPosing solves (e.g. Quick Rig fingers) are re-solved after
+    every change, which silently replaces keyed values written through the data
+    editor. Cascadeur can only switch whole characters: ``deactivate`` removes
+    every AutoPosing setup that contains one of the objects and ``activate``
+    restores the removed ones when it is given all scene objects. Both are
+    verified from the saved scene, the only place that shows the state.
     """
     state = str(arguments.get("state", ""))
     if state not in ("active", "inactive"):
         raise ValueError("state must be active or inactive")
     raw_ids = [str(item) for item in arguments.get("ids") or []]
-    if not raw_ids:
-        raise ValueError("ids must list the controllers to (de)activate")
+    if state == "inactive" and not raw_ids:
+        raise ValueError("ids must name at least one controller of each character to switch off")
     view_scene = context["scene_view"]()
     if view_scene is None:
         raise RuntimeError("No application scene is available")
     domain = context["domain_scene"](scene)
-    object_ids = {context["object_id"](raw_id) for raw_id in raw_ids}
+    objects = {context["id_string"](item): item for item in domain.model_viewer().get_objects()}
+    unknown = sorted(set(raw_ids) - set(objects))
+    if unknown:
+        raise KeyError("Unknown object IDs: " + ", ".join(unknown))
     editor = context["csc"].app.get_application().get_tools_manager().get_tool("AutoPosingTool").editor(view_scene)
     if editor is None:
         raise RuntimeError("AutoPosing editor is unavailable for the current scene")
-    method = getattr(editor, "activate" if state == "active" else "deactivate")
+    # AutoPosing knows only the point controllers of a rig, so a box (a finger, a
+    # hand) stands for the whole rig it belongs to, as in Cascadeur's Rig Mode.
+    targets = {objects[raw_id] for raw_id in raw_ids}
+    viewer = domain.model_viewer().behaviour_viewer()
+    for rig_info in viewer.get_behaviours("RigInfo"):
+        related = set(viewer.get_behaviour_objects_range(rig_info, "rig_objects"))
+        if related & targets:
+            targets |= related
+    before = _auto_posing_characters(view_scene, context)
 
     def apply(_model, _update, _scene, session):
-        method(session, object_ids)
+        if state == "active":
+            editor.activate(session, {item: item for item in objects.values()})
+        else:
+            editor.deactivate(session, targets)
 
     transact(domain.modify_with_session, "Cascadeur Complete: AutoPosing " + state, apply)
-    return {"state": state, "ids": sorted(raw_ids)}, []
+    after = _auto_posing_characters(view_scene, context)
+    if state == "active" and len(after) <= len(before):
+        raise AssertionError("POSTCONDITION_FAILED: no character was switched off in this session")
+    if state == "inactive" and len(after) >= len(before):
+        raise AssertionError("POSTCONDITION_FAILED: the controllers belong to no character with AutoPosing")
+    return {
+        "state": state,
+        "ids": sorted(raw_ids),
+        "characters_before": before,
+        "characters_after": after,
+    }, []

@@ -189,3 +189,109 @@ def test_installed_command_finds_moved_modules_and_keeps_real_import_errors(tmp_
         module.installed_command("collision.broken")
     with pytest.raises(RuntimeError, match="no command module"):
         module.installed_command("collision.absent")
+
+
+def _bridge_registry():
+    path = Path(__file__).parents[1] / "cascadeur_side" / "cascadeur_complete" / "handler_registry.py"
+    spec = importlib.util.spec_from_file_location("cascadeur_complete_bridge_registry_layers", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_cycles_are_read_as_copies_and_only_once():
+    class Cycle:
+        def __init__(self, first, last):
+            self.first_active_frame_index, self.last_active_frame_index = first, last
+
+    class Viewer:
+        def __init__(self, layer):
+            self.layer = layer
+
+        def find_cycle(self, frame):
+            return next((Cycle(*item) for item in self.layer if item[0] <= frame <= item[1]), None)
+
+        def get_cycles_in_frames(self, first, last):  # hands out objects the layer still owns
+            raise AssertionError("reading cycles this way corrupts the layer")
+
+    csc = type("csc", (), {"layers": type("layers", (), {"CyclesViewer": Viewer})})
+    cycles = _bridge_registry().iter_cycles(csc, [(2, 15), (20, 24)], 0, 30)
+
+    assert [(item.first_active_frame_index, item.last_active_frame_index) for item in cycles] == [(2, 15), (20, 24)]
+
+
+class _Id(str):
+    def is_null(self):
+        return self == ""
+
+
+class _Timeline:
+    """root > character > (arm > hand, elbow), head: linked folders select as a group."""
+
+    parents = {"character": "root", "arm": "character", "hand": "arm", "elbow": "arm", "head": "character", "root": ""}
+    tracks = ("hand", "elbow", "head")
+
+    def __init__(self):
+        self.linked = {"root", "character", "arm"}
+        self.selected = set()
+
+    def under(self, folder):
+        found = {item for item, parent in self.parents.items() if parent == folder}
+        return {folder} | found.union(*(self.under(item) for item in found))
+
+    # LayersViewer
+    def all_layer_ids(self):
+        return [_Id(item) for item in self.tracks]
+
+    def header(self, item):
+        return type("Header", (), {"parent": _Id(self.parents[item])})
+
+    def has_item(self, item):
+        return item in self.parents
+
+    # Selector and session
+    def selection(self):
+        return self
+
+    def item_ids(self):
+        return list(self.selected)
+
+    def set_uncheckable_folder_id(self, folder, uncheckable):
+        (self.linked.discard if uncheckable else self.linked.add)(str(folder))
+
+    def take_layers_selector(self):
+        return self
+
+    def set_full_selection_by_parts(self, items, _first, _last):
+        self.selected = {str(item) for item in items}
+        for item in list(self.selected):
+            folder = self.parents[item]
+            while folder:
+                if folder in self.linked:
+                    self.selected |= self.under(folder)
+                folder = self.parents[folder]
+
+    # DomainScene
+    def layers_viewer(self):
+        return self
+
+    get_layers_selector = layers_viewer
+
+    def modify_with_session(self, _name, function):
+        function(None, None, None, self)
+        return True
+
+
+def test_a_single_track_is_selected_out_of_linked_folders_and_relinked():
+    registry, timeline = _bridge_registry(), _Timeline()
+
+    with registry.selected_layers(timeline, [_Id("hand")], 0, 10, str):
+        assert timeline.selected & set(timeline.tracks) == {"hand"}
+    assert timeline.linked == {"root", "character", "arm"}
+
+
+def test_selecting_every_track_leaves_the_folders_linked():
+    registry, timeline = _bridge_registry(), _Timeline()
+
+    assert registry.select_layers(timeline, timeline.all_layer_ids(), 0, 10, str) == []
+    assert set(timeline.tracks) <= timeline.selected

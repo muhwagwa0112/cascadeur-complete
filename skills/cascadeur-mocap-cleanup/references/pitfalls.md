@@ -12,7 +12,7 @@ Each of these cost hours once. Check them before assuming the math is wrong.
 - **Euler convention.** Reads report `to_euler_angles_x_y_z` (= scipy extrinsic `"xyz"`). Writing them back with `Rotation.from_euler` gave a different rotation (30–35° off on fingers). The bridge now writes through `euler_angles_to_quaternion_x_y_z`; when computing rotations yourself, produce `Rotation.as_euler("xyz")` (lowercase, extrinsic).
 - **Only existing keys.** `position_keys` / `rotation_keys` rewrite keys; they never add keys. Writes must target each object's own layer keys.
 - **Rig re-solving.** Knees and `Leg_AdditionalPoint`s are derived by the rig (leg boxes, limb direction, IK limb-length trimming). Writing them directly is overridden; move hips/feet and let the rig follow. List helper ids in `rig_solved_ids`.
-- **AutoPosing overrides.** Controllers with an AutoPosing link are re-posed after the write. Switch AutoPosing off for exactly the controllers you rewrite (`auto_posing_state`).
+- **AutoPosing overrides.** Controllers with an AutoPosing link are re-posed after the write. Switch AutoPosing off first (`auto_posing_state`); it applies to the whole character and has to be switched back on before the scene is closed.
 - **Settled read-back.** Rotation/position commits are re-read in a separate request (0.2° / tolerance cm). A failure there triggers automatic restore — treat it as "something overrode the value", not a flaky test.
 
 ## Measuring the right thing

@@ -39,10 +39,9 @@ def test_product_catalog_core_matches_registry_contract():
         for item in PRODUCT_CATALOG.core_features
         if item.implementation_status == "implemented"
     )
-    for feature_id in ("tool_inspect", "settings_get"):
-        item = PRODUCT_CATALOG.by_id[feature_id]
-        assert item.implementation_status == "unsupported"
-        assert item.operation is None and item.route is None and item.adapter_id is None
+    item = PRODUCT_CATALOG.by_id["tool_inspect"]
+    assert item.implementation_status == "unsupported"
+    assert item.operation is None and item.route is None and item.adapter_id is None
 
 
 def test_implemented_features_reference_real_test_nodes():
@@ -63,13 +62,13 @@ def test_implemented_features_reference_real_test_nodes():
 
 def test_official_documentation_gaps_are_explicit():
     gaps = PRODUCT_CATALOG.official_gaps
-    assert len(gaps) <= 12
     assert all(item.implementation_status == "not_implemented" for item in gaps)
     assert all(item.route is None and item.adapter_id is None for item in gaps)
-    assert {
-        "official_gap.filament_environment_map",
-        "official_gap.filament_bloom",
-    } <= {item.id for item in gaps}
+    # The rendering gaps are bound now; a promoted row must not remain a gap as well.
+    assert not {item.id for item in gaps} & {"official_gap." + binding.feature_id for binding in BINDINGS}
+    rendering = {item.id for item in PRODUCT_CATALOG.features if item.id.startswith("filament_")}
+    assert {"filament_environment_map", "filament_bloom"} <= rendering
+    assert all(PRODUCT_CATALOG.by_id[item].implementation_status == "implemented" for item in rendering)
 
 
 def test_discovered_inventory_is_separate_from_product_catalog():

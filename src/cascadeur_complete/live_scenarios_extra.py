@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from .live_scenarios import BACKFLIP, CASCY, CUBE
 from .live_scenarios_scene import center_of_mass
-from .live_validation import FIXTURES, LiveSession, LiveValidationError, scenario
+from .live_validation import CASCADEUR_ROOT, FIXTURES, LiveSession, LiveValidationError, scenario
 from .service import dialog_flow_arguments
+from .uia import resolve_autophysics_snap_warning
 
 # -- files (Cube) ---------------------------------------------------------------------
 
@@ -135,57 +139,95 @@ def _grid(s: LiveSession) -> Any:
 
 @scenario("composition", BACKFLIP)
 def _composition(s: LiveSession) -> Any:
-    # Composition guides frame a camera: look through a scene camera first.
+    # Guides frame a scene camera. Show one, toggle the overlay twice, remove it again.
     from .live_scenarios import _camera_activate
 
     _camera_activate(s)
-    return _toggle(s, "composition", "view.composition")
+    shown = s.change("composition", "view.composition", {"layout": "grid"})
+    _toggle(s, "composition", "view.composition")
+    s.change("composition", "view.composition", {"layout": "grid"})
+    return shown
+
+
+def _select(s: LiveSession, ids: list[str]) -> None:
+    """Select separately: a new selection is a rendered change of its own."""
+    s.change("selection_set", "selection.set", {"ids": ids})
+
+
+def _show_trajectories(s: LiveSession) -> None:
+    # Trajectories are drawn for the selected points over the selected interval.
+    _select(s, _points(s))
+    s.read("timeline_range", "timeline.range", {"first_frame": 0, "last_frame": 40})
+
+
+def _trajectory_mode(s: LiveSession, feature_id: str, operation: str, other: str) -> Any:
+    # The tool keeps its mode between scenes. Leave the wanted one first so that
+    # choosing it is a change; the other one may be active already.
+    _show_trajectories(s)
+    with suppress(LiveValidationError):
+        s.change("trajectory_" + other[0], other[1], {})
+    _show_trajectories(s)
+    return s.change(feature_id, operation, {})
+
+
+ROTATION = ("rotation", "view.trajectory_rotate")
+TRANSLATION = ("translation", "view.trajectory_translate")
 
 
 @scenario("trajectory", BACKFLIP)
 def _trajectory(s: LiveSession) -> Any:
-    return s.change("trajectory", "view.trajectory", {"ids": _points(s)})
+    _show_trajectories(s)
+    return _toggle(s, "trajectory", "view.trajectory")
 
 
 @scenario("trajectory_translation", BACKFLIP)
 def _trajectory_translation(s: LiveSession) -> Any:
-    # Translation is the default trajectory mode; leave it first so choosing it is a change.
-    s.change("trajectory_rotation", "view.trajectory_rotate", {"ids": _points(s)})
-    return s.change("trajectory_translation", "view.trajectory_translate", {"ids": _points(s)})
+    return _trajectory_mode(s, "trajectory_translation", TRANSLATION[1], ROTATION)
 
 
 @scenario("trajectory_rotation", BACKFLIP)
 def _trajectory_rotation(s: LiveSession) -> Any:
-    return s.change("trajectory_rotation", "view.trajectory_rotate", {"ids": _points(s)})
+    return _trajectory_mode(s, "trajectory_rotation", ROTATION[1], TRANSLATION)
 
 
 @scenario("trajectory_direction", BACKFLIP)
 def _trajectory_direction(s: LiveSession) -> Any:
-    s.change("trajectory_translation", "view.trajectory_translate", {"ids": _points(s)})
-    return s.change("trajectory_direction", "view.trajectory_direction", {"ids": _points(s)})
+    return _trajectory_mode(s, "trajectory_direction", "view.trajectory_direction", TRANSLATION)
 
 
 @scenario("trajectory_tangents", BACKFLIP)
 def _trajectory_tangents(s: LiveSession) -> Any:
-    return _toggle(s, "trajectory_tangents", "view.trajectory_edit", {"ids": _points(s)})
+    _show_trajectories(s)
+    return _toggle(s, "trajectory_tangents", "view.trajectory_edit")
 
 
 @scenario("ghost", BACKFLIP)
 def _ghost(s: LiveSession) -> Any:
-    on = s.change("ghost", "view.ghost", {"mode": "neighbor", "ids": _points(s, 8)})
+    _select(s, _points(s, 8))
+    on = s.change("ghost", "view.ghost", {"mode": "neighbor"})
     off = s.change("ghost", "view.ghost", {"mode": "disable"})
     return {"on": on, "off": off}
 
 
 @scenario("ballistic_ghosts", BACKFLIP)
 def _ballistic_ghosts(s: LiveSession) -> Any:
-    return _toggle(s, "ballistic_ghosts", "view.ballistic_ghosts", {"ids": [center_of_mass(s)]})
+    # Ghosts belong to a ballistic trajectory, which only the PointController mode
+    # draws: add one and look at a frame inside it.
+    s.use_fixture(BACKFLIP)
+    center = center_of_mass(s)
+    s.change("ballistic", "physics.ballistic", {"center_of_mass_id": center, "first_frame": 20, "last_frame": 32})
+    s.change("timeline_set_frame", "timeline.set_frame", {"frame": 26})
+    s.change("view_mode", "system.view_mode", {"mode": "PointController"})
+    _select(s, [center])
+    toggled = _toggle(s, "ballistic_ghosts", "view.ballistic_ghosts")
+    s.change("view_mode", "system.view_mode", {"mode": "AutoPosing"})
+    return toggled
 
 
 @scenario("finger_auto_posing", BACKFLIP)
 def _finger_auto_posing(s: LiveSession) -> Any:
-    hands = [item["id"] for item in s.objects_of_type("Box") if "hand" in item["name"]]
-    return _toggle(s, "finger_auto_posing", "view.fingers_drawing", {"ids": hands})
+    _select(s, [item["id"] for item in s.objects_of_type("Box") if "hand" in item["name"]])
+    return _toggle(s, "finger_auto_posing", "view.fingers_drawing")
 
 
 @scenario("autophysics_freeze", BACKFLIP)
@@ -213,9 +255,9 @@ def _control_picker(s: LiveSession) -> Any:
 def _import_vrm(s: LiveSession) -> Any:
     from .live_scenarios import _ui_flow
 
-    source = s.service.paths.root / "live-fixtures" / "VRM1_Constraint_Twist_Sample.vrm"
+    source = s.service.paths.root / "live-fixtures" / "minimal_humanoid.vrm"
     if not source.is_file():
-        raise LiveValidationError("run scripts/fetch_live_fixtures.py to download the VRM sample")
+        raise LiveValidationError("run scripts/fetch_live_fixtures.py to build the VRM fixture")
     return _ui_flow(s, "import", "vrm", str(source))
 
 
@@ -279,3 +321,105 @@ def _export_video(s: LiveSession) -> Any:
 @scenario("render_video", CUBE)
 def _render_video(s: LiveSession) -> Any:
     return _video_export(s, "render_video")
+
+
+# -- settings window and scene environment --------------------------------------------
+
+
+@scenario("settings_get", CUBE)
+def _settings_get(s: LiveSession) -> Any:
+    return s.read("settings_get", "system.settings_read", {"query": "postprocessing bloom"})["matched"]
+
+
+@scenario("settings_set", CUBE)
+def _settings_set(s: LiveSession) -> Any:
+    path = "POSTPROCESSING/BloomStrength"
+    old = s.read("settings_get", "system.settings_read", {"query": path})["settings"][path]["value"]
+    changed = s.change("settings_set", "system.settings_set", {"values": {path: 0.5 if old != 0.5 else 0.4}})
+    s.change("settings_set", "system.settings_set", {"values": {path: old}})
+    return changed
+
+
+def _render_switch(s: LiveSession, feature_id: str, name: str) -> Any:
+    path = f"VIEW_STATE_SETTINGS_MESH_MODE/{name}"
+    old = s.read("settings_get", "system.settings_read", {"query": path})["settings"][path]["value"]
+    changed = s.change(feature_id, "system.settings_set", {"enabled": not old, "mode": "Mesh"})
+    s.change(feature_id, "system.settings_set", {"enabled": old, "mode": "Mesh"})
+    return changed
+
+
+@scenario("filament_ambient_occlusion", CUBE)
+def _filament_ambient_occlusion(s: LiveSession) -> Any:
+    return _render_switch(s, "filament_ambient_occlusion", "Ambient Occlusion")
+
+
+@scenario("filament_bloom", CUBE)
+def _filament_bloom(s: LiveSession) -> Any:
+    return _render_switch(s, "filament_bloom", "Bloom")
+
+
+@scenario("filament_dynamic_lights", CUBE)
+def _filament_dynamic_lights(s: LiveSession) -> Any:
+    return _render_switch(s, "filament_dynamic_lights", "Dynamic Lights")
+
+
+@scenario("filament_shadows", CUBE)
+def _filament_shadows(s: LiveSession) -> Any:
+    return _render_switch(s, "filament_shadows", "Shadows")
+
+
+@scenario("filament_environment_color", CUBE)
+def _filament_environment_color(s: LiveSession) -> Any:
+    return s.change("filament_environment_color", "render.environment", {"value": "#ff8040"})
+
+
+@scenario("filament_environment_direction", CUBE)
+def _filament_environment_direction(s: LiveSession) -> Any:
+    return s.change("filament_environment_direction", "render.environment", {"value": [0.2, -1.0, 0.3]})
+
+
+@scenario("filament_environment_intensity", CUBE)
+def _filament_environment_intensity(s: LiveSession) -> Any:
+    return s.change("filament_environment_intensity", "render.environment", {"value": 0.8})
+
+
+@scenario("filament_environment_map", CUBE)
+def _filament_environment_map(s: LiveSession) -> Any:
+    source = str(CASCADEUR_ROOT / "resources" / "environment" / "light_ambient.hdr")
+    return s.change("filament_environment_map", "render.environment", {"value": source})
+
+
+@scenario("filament_environment_rotation", CUBE)
+def _filament_environment_rotation(s: LiveSession) -> Any:
+    return s.change("filament_environment_rotation", "render.environment", {"value": 90.0})
+
+
+# -- maintenance and dialogs -----------------------------------------------------------
+
+
+@scenario("close_working_tabs", CUBE)
+def _close_working_tabs(s: LiveSession) -> Any:
+    # Two protected scenes leave at least one inactive, saved working tab behind.
+    s.change("scene_new", "scene.new", {})
+    s.use_fixture(CUBE)
+    result = s.change("close_working_tabs", "scene.close_working_tabs", {})
+    if not result["closed"]:
+        raise LiveValidationError("no inactive working tab was closed")
+    return {"closed": len(result["closed"]), "kept": len(result["kept"])}
+
+
+@scenario("dialog_probe", CUBE)
+def _dialog_probe(s: LiveSession) -> Any:
+    # The host answers the probe with the helper it uses for Cascadeur's warnings.
+    token = f"live-{time.time_ns()}"
+    s.change("dialog_probe", "system.dialog_probe", {"token": token})
+    pressed = resolve_autophysics_snap_warning(turn_off_single_use_features=True).button
+    path = s.service.paths.state / "dialog_probe.json"
+    for _ in range(50):
+        recorded = json.loads(path.read_text(encoding="utf-8"))
+        if recorded.get("answer"):
+            break
+        time.sleep(0.1)
+    if (recorded.get("token"), recorded.get("answer")) != (token, pressed):
+        raise LiveValidationError(f"the dialog recorded {recorded} after pressing {pressed}")
+    return recorded

@@ -10,7 +10,11 @@ Use this reference for viewports, cameras, lights, Filament presentation, still/
 4. Use the camera activation/update actions with explicit camera ID, position, target, and camera type; pass the latest scene revision.
 5. Re-read viewport/camera state and affected object transforms.
 
-Use `viewport_mode` to read or set a registered visualizer mode and verify the observed mode. Viewport layout (1/2/4), grid, composition, silhouette, Material and texture maps, light and camera settings are adapter-bound. Filament environment, shadows, dynamic lights, ambient occlusion and bloom live only in Cascadeur's QML render panel and remain UI-only.
+Use `viewport_mode` to read or set a registered visualizer mode and verify the observed mode. Viewport layout (1/2/4), grid, composition, silhouette, Material and texture maps, light and camera settings are adapter-bound. Composition guides draw only through a scene camera. `feature_prepare("composition", {"layout": "grid"})` toggles one guide (`golden`, `diagonal`, `grid`); without `layout` it toggles the whole overlay.
+
+Shadows, ambient occlusion, bloom and dynamic lights are switches per viewport mode: `feature_prepare("filament_shadows", {"enabled": true, "mode": "View"})`. Their parameters are application settings: list them with `feature_read("settings_get", {"query": "postprocessing bloom"})` and change them with `feature_prepare("settings_set", {"values": {"POSTPROCESSING/BloomStrength": 0.2}})`. Settings belong to the user's application, not the scene, so say what you change and note the `before` value from the result.
+
+The environment light belongs to the scene: `filament_environment_map`, `_rotation`, `_intensity` (0 to 1), `_direction` and `_color` each take one `value`. Cascadeur does not save the map rotation with the scene.
 
 ## Filament presentation
 
@@ -23,7 +27,7 @@ Cascadeur 2026.1 uses Filament for scene visualization and supports lights/mater
 - grid/composition overlays;
 - render/output settings.
 
-Create and verify the native objects the MCP supports. For Filament render-panel features that are `ui_only`, return the exact route and a manual handoff. Do not claim the final look is configured from a camera or light change alone.
+Create and verify the native objects the MCP supports. Do not claim the final look is configured from a camera or light change alone.
 
 ## Still capture and render
 

@@ -23,7 +23,7 @@ For every `(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)(1-3)_Box` controller,
 4. Verify the active tab, `change_commit(token, timeout=600)`. The host re-reads a sample in a separate request; a > 0.2° difference means something overrode the write.
 5. Refresh interpolation and analyze again.
 
-Tell the user AutoPosing stays off for those controllers: manual finger edits stick, but Cascadeur no longer auto-adjusts them.
+Cascadeur can only switch whole characters, so this turns AutoPosing off for the entire character and the saved scene then holds no AutoPosing setup for it. Once the hand work is finished, restore it in the same Cascadeur session with `feature_prepare("auto_posing_state", {"state": "active"})`: it cannot be restored after the scene has been closed, only by going back to an earlier snapshot. AutoPosing re-poses the fingers when a controller is edited afterwards, so tell the user which state you left.
 
 ## Finger fan: a claw-like index splay (`kind="finger_fan"`)
 

@@ -40,7 +40,7 @@ Replaces the captured finger rotations with coordinated poses on the line betwee
 - by default the capture's own open/close timing drives it (smoothed, with `hand_contrast` pushing half-closed hands toward open or fist);
 - `hand_fixed_closure` holds one shape for the whole clip — use it when the reference shows one hand shape (0.85 gave the cat-paw fist here).
 
-Finger AutoPosing must be off for the finger controllers. Re-running on an already styled clip is fine but measures the styled fingers; keep the pre-styling snapshot if the timing matters.
+AutoPosing must be off for the character. Re-running on an already styled clip is fine but measures the styled fingers; keep the pre-styling snapshot if the timing matters.
 
 ## 5. Hands that should touch the body (`motion_cleanup_prepare(kind="hand_rest")`)
 

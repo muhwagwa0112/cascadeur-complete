@@ -32,6 +32,22 @@ from .models import (
 from .paths import RuntimePaths
 from .product_catalog import PRODUCT_CATALOG, SUPPORTED_BUILDS
 from .safety import ChangeManager, SafetyError, validate_local_input_path, validate_local_path
+from .settings_ui import (
+    COMPOSITION_LAYOUTS,
+    TOOL_WINDOWS,
+    apply_settings,
+    close_settings_window,
+    environment_matches,
+    opened_settings_window,
+    read_settings,
+    requested_settings,
+    set_environment,
+    show_scene_settings,
+    toggle_composition_layout,
+    tool_window_open,
+    validate_environment,
+    wait_for_tool_window,
+)
 from .uia import (
     UIAutomationError,
     active_scene_title,
@@ -42,9 +58,9 @@ from .uia import (
     complete_file_dialog,
     cycle_scene_tab,
     finish_export_video_form,
+    lasting_change,
     resolve_autophysics_snap_warning,
     resolve_optional_rig_mode_helper,
-    sample_difference,
 )
 from .verification import LiveEvidenceStore
 
@@ -119,11 +135,8 @@ VIEW_OPERATIONS = frozenset(
         "view.fingers_drawing",
         "physics.autophysics_freeze",
         "view.ghost",
-        "view.node_editor",
-        "view.control_picker",
     }
 )
-VIEW_CHANGE_FRACTION = 0.002
 
 # Operations whose success is a new or replaced file at arguments["path"].
 OUTPUT_OPERATIONS = frozenset(
@@ -162,6 +175,10 @@ HOST_POSTCONDITIONS = {
     "io.export_fbx": ("output_file", "nonzero_bytes", "target_import_verified"),
     "timeline.playback": ("playback_frames_advance", "playback_frame_stable"),
     **{operation: ("viewport_render_changed",) for operation in VIEW_OPERATIONS},
+    **{operation: ("tool_window_equals_request",) for operation in TOOL_WINDOWS},
+    "system.settings_set": ("settings_equal_request", "other_settings_unchanged"),
+    "system.settings_read": ("settings_listed",),
+    "render.environment": ("environment_equals_request",),
 }
 
 # Operations that only move the playhead (part of the revision) and edit no data.
@@ -371,6 +388,36 @@ def _expected_ui_flow(feature_id: str, arguments: dict[str, Any]) -> dict[str, A
         if expected["action_id"] == arguments.get("action_id"):
             return expected
     return None
+
+
+def validate_ui_request(operation_name: str, arguments: dict[str, Any]) -> None:
+    """Reject a malformed UI-driven request before a token is minted."""
+    if operation_name == "system.settings_set":
+        requested_settings(arguments)
+    elif operation_name == "render.environment":
+        value = validate_environment(str(arguments.get("field")), arguments.get("value"))
+        if arguments["field"] == "map" and value:
+            validate_local_input_path(value)
+    elif operation_name == "view.composition" and arguments.get("layout") is not None:
+        if arguments["layout"] not in COMPOSITION_LAYOUTS:
+            raise ValueError("layout must be one of: " + ", ".join(COMPOSITION_LAYOUTS))
+    elif operation_name in TOOL_WINDOWS and str(arguments.get("state", "on")) not in ("on", "off"):
+        raise ValueError("state must be on or off")
+
+
+def prepare_ui_request(operation_name: str, arguments: dict[str, Any]) -> None:
+    """UI work that has to happen before the bridge runs the approved operation."""
+    if operation_name in ("system.settings_set", "system.settings_read"):
+        close_settings_window()  # the bridge toggles it, so start from closed
+    elif operation_name == "render.environment":
+        set_environment(str(arguments["field"]), arguments["value"])
+    elif operation_name == "view.composition" and arguments.get("layout") is not None:
+        show_scene_settings()  # switching tabs must not count as a rendered change
+    elif operation_name in TOOL_WINDOWS:
+        wanted = str(arguments.get("state", "on")) == "on"
+        if tool_window_open(operation_name) == wanted:
+            state = "open" if wanted else "closed"
+            raise ValueError(f"The {TOOL_WINDOWS[operation_name][0]} window is already {state}")
 
 
 def add_postconditions(result: ResultEnvelope, detail: str, *identifiers: str) -> None:
@@ -923,6 +970,8 @@ class CascadeurService:
         )
         output_path = (arguments or {}).get("path") if operation_name == "render.viewport_capture" else None
         before_output = self._file_signature(output_path) if output_path else None
+        if operation_name == "system.settings_read":
+            prepare_ui_request(operation_name, arguments or {})
         result = self.client.execute(
             feature_id,
             [Operation(name=operation_name, arguments=arguments or {})],
@@ -941,6 +990,15 @@ class CascadeurService:
             add_postconditions(
                 result, "Host bound the action id to an installed command record", "registered_action_binding"
             )
+        if result.ok and operation_name == "system.settings_read":
+            try:
+                self._wait_for_bridge_idle()
+                with opened_settings_window():
+                    query, limit = str((arguments or {}).get("query", "")), int((arguments or {}).get("limit", 100))
+                    result.result = read_settings(self.paths.state / "settings", query, max(1, min(limit, 500)))
+            except Exception as exc:
+                return self._host_error(feature_id, ErrorCode.UI_LOCKED, str(exc), mode=ExecutionMode.UIA)
+            add_postconditions(result, "Read from Cascadeur's own settings export", "settings_listed")
         self._remember_scene_result(result)
         if result.ok and feature.adapter_id:
             self._record_live_evidence(feature_id, operation_name, result)
@@ -1102,6 +1160,10 @@ class CascadeurService:
                 ErrorCode.INVALID_REQUEST,
                 "Read-only operations must be executed directly and cannot mint change tokens",
             ).model_dump(mode="json")
+        try:
+            validate_ui_request(operation_name, arguments)
+        except ValueError as exc:
+            return self._host_error(feature_id, ErrorCode.INVALID_REQUEST, str(exc)).model_dump(mode="json")
         status = self.refresh_live()
         if not status.ok:
             return status.model_dump(mode="json")
@@ -1235,9 +1297,21 @@ class CascadeurService:
         output_path = record.operation.arguments.get("path")
         before_output = self._file_signature(output_path) if output_path else None
         before_view = None
+        try:
+            prepare_ui_request(record.operation.name, record.operation.arguments)
+        except (ValueError, UIAutomationError) as exc:
+            code = ErrorCode.INVALID_REQUEST if isinstance(exc, ValueError) else ErrorCode.UI_LOCKED
+            return self._host_error(record.feature_id, code, str(exc), mode=ExecutionMode.UIA)
         if record.operation.name in VIEW_OPERATIONS:
             self._wait_for_bridge_idle()
             before_view = capture_window_sample()
+            if record.operation.name == "view.composition" and record.operation.arguments.get("layout") is not None:
+                try:
+                    toggle_composition_layout(str(record.operation.arguments["layout"]))
+                except UIAutomationError as exc:
+                    return self._host_error(
+                        record.feature_id, ErrorCode.UI_LOCKED, str(exc), mode=ExecutionMode.UIA
+                    )
         if record.operation.name == "system.ui_file_flow":
             result = self._execute_ui_file_flow(record, timeout, before_output)
         else:
@@ -1301,12 +1375,31 @@ class CascadeurService:
             if result.ok and record.operation.name in VIEW_OPERATIONS:
                 self._wait_for_bridge_idle()
                 time.sleep(1.0)
-                changed = sample_difference(before_view, capture_window_sample())
-                if changed < VIEW_CHANGE_FRACTION:
+                changed = lasting_change(before_view, lambda: capture_window_sample())
+                if not changed:
                     raise RuntimeError(f"the rendered window did not change after the view action ({changed:.4%})")
                 add_postconditions(
                     result, f"{changed:.2%} of sampled window pixels changed", "viewport_render_changed"
                 )
+            if result.ok and record.operation.name in TOOL_WINDOWS:
+                state = str(record.operation.arguments.get("state", "on"))
+                self._wait_for_bridge_idle()
+                wait_for_tool_window(record.operation.name, state == "on")
+                add_postconditions(
+                    result, f"{TOOL_WINDOWS[record.operation.name][0]} window is {state}", "tool_window_equals_request"
+                )
+            if result.ok and record.operation.name == "system.settings_set":
+                self._wait_for_bridge_idle()
+                applied = self._apply_settings(requested_settings(record.operation.arguments))
+                result.result = {"settings": applied}
+                add_postconditions(
+                    result,
+                    f"{len(applied)} setting(s) match and no other setting changed in a fresh export",
+                    "settings_equal_request",
+                    "other_settings_unchanged",
+                )
+            if result.ok and record.operation.name == "render.environment":
+                self._verify_environment(record, result)
             if result.ok and record.operation.name == "timeline.playback":
                 wants_play = record.operation.arguments.get("state") == "play"
                 moving = self._playback_moving()
@@ -1330,7 +1423,7 @@ class CascadeurService:
             result = self._host_error(
                 record.feature_id,
                 ErrorCode.POSTCONDITION_FAILED,
-                f"Host postcondition failed: {exc}",
+                f"Host postcondition failed: {str(exc) or type(exc).__name__}",
                 mode=result.execution_mode,
             )
             result.snapshot_id = Path(record.backup_path).stem if record.backup_path else None
@@ -1552,6 +1645,24 @@ class CascadeurService:
         )
         add_postconditions(result, "Scene revision changed after UI file import", "scene_revision_changed")
         return result
+
+    def _apply_settings(self, requested: dict[str, Any]) -> dict[str, Any]:
+        # The bridge has just toggled the Settings window for this request.
+        with opened_settings_window():
+            return apply_settings(self.paths.state / "settings", requested)
+
+    @staticmethod
+    def _verify_environment(record, result: ResultEnvelope) -> None:
+        field, value = str(record.operation.arguments["field"]), record.operation.arguments["value"]
+        saved = result.result["scene_settings"]
+        if field != "rotation" and not environment_matches(field, value, saved):
+            raise RuntimeError(f"the saved scene does not hold the requested environment {field}")
+        detail = (
+            "The Scene settings field shows the requested rotation (Cascadeur keeps it per session)"
+            if field == "rotation"
+            else f"scene_settings.json of the saved scene holds the requested {field}"
+        )
+        add_postconditions(result, detail, "environment_equals_request")
 
     def _restore_failed_change(self, record, failed: ResultEnvelope) -> ResultEnvelope:
         """Restore the prepared snapshot after any failed destructive commit.

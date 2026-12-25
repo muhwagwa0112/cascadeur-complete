@@ -348,7 +348,8 @@ class CleanupWorkflow:
             "frames": frames,
             "write_count": len(writes),
             "joints": cleaned["joints"],
-            "note": "Switch AutoPosing off for these controllers first (auto_posing_state inactive); "
+            "note": "Switch AutoPosing off for this character first (auto_posing_state inactive) and back on "
+            "afterwards, before the scene is closed; "
             "otherwise the rig re-derives the fingers and the settled read-back rolls the change back.",
         }
         return prepared
@@ -585,7 +586,7 @@ class CleanupWorkflow:
             "frames": frames,
             "write_count": len(writes),
             "sides": sides,
-            "note": "Finger AutoPosing must be off for these controllers (auto_posing_state inactive).",
+            "note": "AutoPosing must be off for this character (auto_posing_state inactive).",
         }
         return prepared
 

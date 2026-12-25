@@ -23,6 +23,7 @@ from .handler_registry import dispatch as dispatch_registered
 PROTOCOL_VERSION = "2.0"
 READ_ONLY_OPERATIONS = {
     "system.status",
+    "system.settings_read",
     "system.logs",
     "system.tools",
     "system.introspect",
@@ -1530,6 +1531,8 @@ YIELDING_OPERATIONS = frozenset(
         "view.ghost",
         "view.node_editor",
         "view.control_picker",
+        "system.settings_read",
+        "system.settings_set",
         "physics.auto_enable",
         "physics.auto_snap",
         "system.action_dispatch",
