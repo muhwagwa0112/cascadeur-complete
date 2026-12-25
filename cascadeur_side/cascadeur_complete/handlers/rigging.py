@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, installed_command, transact
 
 RIG_BEHAVIOURS = (
     "RigInfo",
@@ -20,6 +20,7 @@ RIG_BEHAVIOURS = (
     "ConnectionPointTwoBody",
     "AttractionPoint",
     "ChainIK",
+    "ClassicChain",
     "SplineIk",
     "ProtoSplineIk",
     "Twist",
@@ -294,17 +295,76 @@ def rig_info_create(scene, arguments, _request, context):
     }, []
 
 
+def _classic_chain_create(domain, ordered_ids, calculate_chain_length, context):
+    """Create the 2026.2 IK chain, which links relaxation frames of rig triangles.
+
+    Only rigs built by the 2026.2 generator (off by default in Cascadeur) own the
+    frames. Cascadeur's own "IK.Add Relaxation To Selected" crashes 2026.2.3 on a
+    default rig, so the missing parts are never added here.
+    """
+    import pycsc
+
+    converted = _require_existing_objects(domain, ordered_ids, context, "ordered_ids")
+    behaviours = domain.model_viewer().behaviour_viewer()
+    frame_owners = _behaviour_owner_set(behaviours, "TriangleRelaxationFrame", context)
+    missing = [item for item in ordered_ids if item not in frame_owners]
+    if missing:
+        raise ValueError(
+            "Cascadeur 2026.2 builds IK chains only on rigs made by its new generator; "
+            "objects lack TriangleRelaxationFrame: " + ", ".join(missing)
+        )
+    before_owners = _behaviour_owner_set(behaviours, "ClassicChain", context)
+    py_scene = pycsc.wrap(domain)
+    links = [pycsc.wrap(item, py_scene) for item in converted]
+    observed = {}
+
+    def create(edited_scene):
+        static = context["csc"].model.DataMode.Static
+        frames = [item.get_behaviour("TriangleRelaxationFrame") for item in links]
+        main_point = frames[0].main_point.get()
+        main_end = main_point.object_id()
+        observed["length"] = float(calculate_chain_length(edited_scene, frames))
+        chain = main_end.add_behaviour("ClassicChain")
+        chain.first_point.set(main_point)
+        chain.last_point.set(frames[-1].direction_point.get())
+        chain.frames.set(frames)
+        chain.length.create("Chain Length", static, observed["length"])
+        chain.length_fixed.create("Chain Length Fixed", static, False)
+        chain.first_affected.create("First Affected 1", static, True)
+        chain.second_affected.create("Second Affected 2", static, True)
+        observed["main_end"] = context["id_string"](getattr(main_end, "handle", main_end))
+        observed["behaviour"] = context["id_string"](chain.handle)
+
+    if transact(py_scene.edit, "Cascadeur Complete: add IK chain", create) is False:
+        raise RuntimeError("IK chain edit was rejected by Cascadeur")
+    after_owners = _behaviour_owner_set(behaviours, "ClassicChain", context)
+    if observed["main_end"] not in after_owners - before_owners:
+        raise AssertionError("POSTCONDITION_FAILED: ClassicChain was not created on the main end")
+    return {
+        "behaviour": "ClassicChain",
+        "main_end_id": observed["main_end"],
+        "frame_ids": ordered_ids,
+        "initial_length": observed["length"],
+        "created_behaviour_ids": [observed["behaviour"]],
+        "before_chain_ik_count": len(before_owners),
+        "after_chain_ik_count": len(after_owners),
+        "execution": "scripts.ik.add_ik verified direct implementation",
+    }
+
+
 @handler("rig.ik_chain_create", postconditions=("chain_ik_created_on_main_end",))
 def ik_chain_create(scene, arguments, _request, context):
     import pycsc
-    from commands.ik.add_ik import calculate_chain_length, resolve_attraction_point
 
+    add_ik = installed_command("ik.add_ik")
     ordered_ids = [str(item) for item in arguments.get("ordered_ids", [])]
     if len(ordered_ids) < 2:
         raise ValueError("ordered_ids requires at least main and secondary end objects")
     if len(set(ordered_ids)) != len(ordered_ids):
         raise ValueError("ordered_ids must not contain duplicates")
     domain = context["domain_scene"](scene)
+    if not hasattr(add_ik, "resolve_attraction_point"):
+        return _classic_chain_create(domain, ordered_ids, add_ik.calculate_chain_length, context), []
     converted = _require_existing_objects(domain, ordered_ids, context, "ordered_ids")
     behaviours = domain.model_viewer().behaviour_viewer()
     attraction_owners = _behaviour_owner_set(behaviours, "AttractionPoint", context)
@@ -330,14 +390,14 @@ def ik_chain_create(scene, arguments, _request, context):
     first_end = point_objects[0]
     second_end = point_objects[-1]
     chain_links = point_objects[1:-1]
-    initial_length = calculate_chain_length(py_scene, point_objects)
+    initial_length = add_ik.calculate_chain_length(py_scene, point_objects)
     created = []
 
     def create(_py_scene):
         first_attractions = first_end.get_behaviours_by_name("AttractionPoint")
         second_attractions = second_end.get_behaviours_by_name("AttractionPoint")
         link_points = [item.get_behaviour("ConnectionPointTwoBody") for item in chain_links]
-        first_attraction, second_attraction = resolve_attraction_point(
+        first_attraction, second_attraction = add_ik.resolve_attraction_point(
             py_scene,
             link_points,
             first_attractions,

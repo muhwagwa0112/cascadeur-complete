@@ -66,7 +66,7 @@ def generation_state(scene, _arguments, _request, context):
     return _generation_state(scene, context), []
 
 
-def _call_generation_action(scene, context, action_id, readiness_key, feature_name):
+def _call_generation_action(scene, context, action_ids, readiness_key, feature_name):
     state = _generation_state(scene, context)
     if not state[readiness_key]:
         detail = list(state["missing_preconditions"])
@@ -74,9 +74,14 @@ def _call_generation_action(scene, context, action_id, readiness_key, feature_na
             detail.append("nearest_key_gap_at_most_120_frames")
         raise ValueError(feature_name + " prerequisites are missing: " + ", ".join(detail))
     before = context["scene_state"](context["scene_view"]() or scene)
-    result = context["csc"].app.get_application().get_action_manager().call_action(action_id)
-    after = context["scene_state"](context["scene_view"]() or scene)
-    if before["revision"] == after["revision"]:
+    # Cascadeur silently ignores an unknown action id, so a renamed action is
+    # tried only while the scene is still untouched.
+    for action_id in (action_ids,) if isinstance(action_ids, str) else action_ids:
+        result = context["csc"].app.get_application().get_action_manager().call_action(action_id)
+        after = context["scene_state"](context["scene_view"]() or scene)
+        if before["revision"] != after["revision"]:
+            break
+    else:
         raise AssertionError("POSTCONDITION_FAILED: " + feature_name + " made no observable scene change")
     return {
         "action_id": action_id,
@@ -94,9 +99,9 @@ def inbetweening(scene, _arguments, _request, context):
 
 @handler("generation.root_motion", postconditions=("scene_revision_changed",))
 def root_motion(scene, _arguments, _request, context):
-    return _call_generation_action(
-        scene, context, "View.Inbetweening_RunRootMotion", "ready_for_root_motion", "Root Motion"
-    )
+    # 2026.2 renamed the tool to Motion Generation.
+    actions = ("View.Inbetweening_RunRootMotion", "View.Inbetweening_RunMotionGeneration")
+    return _call_generation_action(scene, context, actions, "ready_for_root_motion", "Root Motion")
 
 
 @handler("generation.unbaking", postconditions=("scene_revision_changed",))

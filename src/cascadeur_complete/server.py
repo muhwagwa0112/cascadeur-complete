@@ -8,14 +8,14 @@ from typing import Any, Literal
 from mcp.server import MCPServer
 
 from .models import ErrorCode, ExecutionMode, ResultEnvelope
-from .product_catalog import SUPPORTED_BUILD
+from .product_catalog import SUPPORTED_BUILDS
 from .service import CascadeurService, dialog_flow_arguments, ui_file_flow_arguments
 
 mcp = MCPServer(
     "cascadeur-complete",
     instructions=(
-        f"Cascadeur {SUPPORTED_BUILD} automation only. Read capabilities first. Destructive operations require "
-        "change_prepare followed by change_commit. Never assume a gated feature ran."
+        f"Cascadeur {' / '.join(SUPPORTED_BUILDS)} automation only. Read capabilities first. "
+        "Destructive operations require change_prepare followed by change_commit. Never assume a gated feature ran."
     ),
 )
 
@@ -1153,7 +1153,12 @@ def rig_info_create_prepare(
 
 @mcp.tool()
 def ik_chain_create_prepare(ordered_ids: list[str], ttl: float = 300) -> dict[str, Any]:
-    """Snapshot and prepare IK with explicit main end, middle links, and secondary end order."""
+    """Snapshot and prepare IK along explicit objects, main end first and secondary end last.
+
+    2026.1 links points: AttractionPoint ends with ConnectionPointTwoBody middles.
+    2026.2 links rig triangles, parent to child: each must own TriangleRelaxationFrame,
+    which only rigs made by Cascadeur's new generator have. Other rigs are refused.
+    """
     return service().prepare_change(
         "ik",
         "rig.ik_chain_create",

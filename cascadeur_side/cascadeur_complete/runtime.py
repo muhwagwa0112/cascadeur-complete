@@ -101,6 +101,9 @@ class BridgeAuthenticationError(PermissionError):
 
 
 def runtime_root():
+    configured = os.environ.get("CASCADEUR_MCP_ROOT")
+    if configured:  # the host honours the same override
+        return Path(configured)
     profile = os.environ.get("USERPROFILE")
     local = Path(profile) / "AppData" / "Local" if profile else Path(os.environ["LOCALAPPDATA"])
     return local / "CascadeurMCP" / "cascadeur-complete"
@@ -1026,8 +1029,12 @@ def _run_operation(scene, operation, request):
     if name == "system.action_invoke":
         action_id = str(args["action_id"])
         # Installed Python commands are registered with the ActionManager under
-        # the "Commands." menu prefix; native actions (Scene.Undo) are not.
-        dispatched = "Commands." + action_id if args.get("command") else action_id
+        # their menu prefix: "Commands.", or "Scripts." for the package 2026.2
+        # split off. Native actions (Scene.Undo) have none.
+        menu = str(args.get("menu", "Commands"))
+        if menu not in ("Commands", "Scripts"):
+            raise ValueError("menu must be Commands or Scripts")
+        dispatched = menu + "." + action_id if args.get("command") else action_id
         before = scene_state(scene)
         result = csc.app.get_application().get_action_manager().call_action(dispatched)
         after = scene_state(scene)

@@ -178,11 +178,14 @@ def _center_of_mass_create(s: LiveSession) -> Any:
 def _constraint_point(s: LiveSession) -> Any:
     driver = s.read("constraint_drivers", "rig.constraint_drivers")["items"][0]
     prefix = driver["name"].split("_")[0]
-    point = next(
-        item["id"]
+    rows = [
+        item
         for item in s.objects_of_type("Point")
-        if not item["name"].startswith(prefix) and "MainPoint" in item["name"]
-    )
+        if not item["name"].startswith(prefix) and "DirectionPoint" in item["name"]
+    ]
+    # Points linked rigidly to their parent box are refused by Cascadeur itself.
+    linked = set(s.owners("ConnectionPointTwoBody", rows))
+    point = next(item["id"] for item in rows if item["id"] not in linked)
     return s.change("constraint_point", "physics.constraint_point", {"driver_id": driver["id"], "point_ids": [point]})
 
 
@@ -205,6 +208,17 @@ def _constraint_transform(s: LiveSession) -> Any:
 
 @scenario("ik", CASCY)
 def _ik(s: LiveSession) -> Any:
+    if not s.service._version_name.startswith("2026.1."):
+        rig = s.service.paths.root / "live-fixtures" / "cascy_new_generator.casc"
+        if not rig.is_file():
+            raise LiveValidationError(
+                "place Cascy regenerated with Cascadeur's new rig generator in live-fixtures/" + rig.name
+            )
+        s.change("scene_open", "scene.open", {"path": str(rig)})
+        names = {item["name"]: item["id"] for item in s.objects()}
+        return s.change(
+            "ik", "rig.ik_chain_create", {"ordered_ids": [names["arm_Triangle_l"], names["forearm_Triangle_l"]]}
+        )
     point_rows = s.objects_of_type("Point")
     points = {item["name"]: item["id"] for item in point_rows}
     attraction = set(s.owners("AttractionPoint", point_rows))

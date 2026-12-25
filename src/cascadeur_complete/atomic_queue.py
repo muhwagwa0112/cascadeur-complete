@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -67,7 +68,10 @@ class AtomicQueue:
         path = self.response_path(request_id)
         if not path.is_file():
             return None
-        payload = read_json(path)
+        try:
+            payload = read_json(path)
+        except PermissionError:  # just written and briefly locked; the caller polls again
+            return None
         verify_payload(payload, self._secret)
         expected_nonce = self._outstanding.get(request_id)
         if payload.get("request_id") != request_id:
@@ -78,7 +82,8 @@ class AtomicQueue:
             raise QueueAuthenticationError("Response nonce does not match outstanding request")
         result = ResultEnvelope.model_validate(payload)
         if consume:
-            path.unlink(missing_ok=True)
+            with suppress(PermissionError):  # a leftover file is harmless, a lost result is not
+                path.unlink(missing_ok=True)
             self._outstanding.pop(request_id, None)
         return result
 

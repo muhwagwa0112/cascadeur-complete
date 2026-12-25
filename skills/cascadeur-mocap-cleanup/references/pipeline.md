@@ -4,7 +4,7 @@ Stage order matters: each stage assumes the previous one's key structure. Record
 
 ## 0. Preflight
 
-1. `cascadeur_status(refresh=true)`: `connection.ok`, build `2026.1.3.0.15619`, `ui_pump` alive (requests are processed without focusing Cascadeur).
+1. `cascadeur_status(refresh=true)`: `connection.ok`, build `2026.1.3.0.15619` or `2026.2.3.0.16863`, `ui_pump` alive (requests are processed without focusing Cascadeur).
 2. `scene_file(action="list")`: note the active tab id/path. Working-clone tabs named `<uuid>.working.casc` are MCP snapshots, not user scenes.
 3. `timeline_get`: `frames_count` (e.g. 986 → frames 0..985).
 4. `layer_list`: every animation layer id (body layers plus `Fingers_L/R`-style finger layers).

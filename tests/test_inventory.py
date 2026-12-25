@@ -7,7 +7,7 @@ from cascadeur_complete.discovery import (
     schema_counts,
 )
 from cascadeur_complete.feature_registry import build_registry, registry_json
-from cascadeur_complete.product_catalog import PRODUCT_CATALOG, PRODUCT_VERSION, SUPPORTED_BUILD
+from cascadeur_complete.product_catalog import PRODUCT_CATALOG, PRODUCT_VERSION, SUPPORTED_BUILD, SUPPORTED_BUILDS
 
 
 def test_installed_inventory_matches_baseline_counts():
@@ -19,7 +19,8 @@ def test_installed_inventory_matches_baseline_counts():
     assert counts["methods"] == 1344
     assert counts["values"] == 118
     assert counts["class_members"] == 1462
-    assert len(discover_commands()) == 104
+    expected_commands = {"2026.1.3.0.15619": 104, "2026.2.3.0.16863": 99}
+    assert len(discover_commands()) == expected_commands[discover_installation()["version"]]
     assert len(BASELINE_TOOLS) == 56
 
 
@@ -97,9 +98,9 @@ def test_basic_license_is_explicitly_gated():
     assert by_id["unreal_livelink"].state.value == "missing_dependency"
 
 
-def test_installed_executable_uses_the_2026_1_adapter():
+def test_installed_executable_is_a_supported_build():
     installation = discover_installation()
-    assert installation["version"] == SUPPORTED_BUILD
+    assert installation["version"] in SUPPORTED_BUILDS
     assert installation["compatible"] is True
 
 
@@ -110,7 +111,7 @@ def test_installation_detection_does_not_require_programfiles_environment(monkey
     installation = discover_installation()
 
     assert installation["executable"] == r"C:\Program Files\Cascadeur\cascadeur.exe"
-    assert installation["version"] == SUPPORTED_BUILD
+    assert installation["version"] in SUPPORTED_BUILDS
     assert installation["compatible"] is True
 
 
@@ -170,6 +171,16 @@ def test_registry_json_uses_schema_v3_and_reports_truth_layer_gaps():
     assert payload["unclassified_count"] == len(unbound)
 
 
+def test_compatible_build_opens_adapters_without_inheriting_live_evidence():
+    records = build_registry(
+        load_csc_schema(), discover_commands(), BASELINE_TOOLS, version_name="2026.2.3.0.16863", scene_available=True
+    )
+    by_id = {record.id: record for record in records}
+    assert by_id["transform_set"].state.value == "unhealthy"
+    assert by_id["transform_set"].adapter_id
+    assert by_id["transform_set"].verification.value == "implemented"
+
+
 def test_wrong_build_marks_product_and_discovered_inventory_unsupported():
     records = build_registry(
         load_csc_schema(), discover_commands(), BASELINE_TOOLS, version_name="2026.1.3.0.99999"
@@ -186,3 +197,19 @@ def test_windows_version_resource_matches_project_version():
     assert 'version = "0.1.0"' in pyproject
     assert "StringStruct('ProductVersion', '0.1.0')" in version_info
     assert "prodvers=(0, 1, 0, 0)" in version_info
+
+
+def test_command_discovery_reads_both_entry_point_generations(tmp_path):
+    def write(relative, text):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    write("commands/old.py", "def command_name():\n    return 'Add.Old'\ndef run(scene):\n    pass\n")
+    write("scripts/ik/new.py", "def name():\n    return 'IK.New'\ndef run(scene):\n    pass\n")
+    write("rigging/helper.py", "def name():\n    return 'not a command'\ndef run(scene):\n    pass\n")
+
+    assert [(item["name"], item["menu"]) for item in discover_commands(tmp_path)] == [
+        ("Add.Old", "Commands"),
+        ("IK.New", "Scripts"),
+    ]

@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import time
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+
+from .paths import RuntimePaths
 
 
 class UIAutomationError(RuntimeError):
@@ -398,33 +399,21 @@ def _scene_tab_nudge_points(wrapper) -> tuple[tuple[int, int], tuple[int, int]] 
     return alternate_point, active_point
 
 
-def _all_queued_requests_are_scene_bound() -> bool:
-    local = os.environ.get("LOCALAPPDATA")
-    if not local:
-        return False
-    paths = sorted((Path(local) / "CascadeurMCP" / "cascadeur-complete" / "state" / "requests").glob("*.json"))
-    if not paths:
-        return False
+def _queued_requests() -> list[Path]:
     try:
-        return all(bool(json.loads(path.read_text(encoding="utf-8")).get("scene_id")) for path in paths)
-    except (OSError, ValueError, TypeError):
-        return False
+        requests = RuntimePaths.discover().requests
+    except RuntimeError:  # neither USERPROFILE nor LOCALAPPDATA is set
+        return []
+    return sorted(requests.glob("*.json"))
 
 
 def _has_unclaimed_requests() -> bool:
-    local = os.environ.get("LOCALAPPDATA")
-    if not local:
-        return False
-    return any((Path(local) / "CascadeurMCP" / "cascadeur-complete" / "state" / "requests").glob("*.json"))
+    return bool(_queued_requests())
 
 
 def _queued_request_scene_ids() -> set[str]:
-    local = os.environ.get("LOCALAPPDATA")
-    if not local:
-        return set()
     result: set[str] = set()
-    root = Path(local) / "CascadeurMCP" / "cascadeur-complete" / "state" / "requests"
-    for path in root.glob("*.json"):
+    for path in _queued_requests():
         with suppress(OSError, ValueError, TypeError):
             scene_id = json.loads(path.read_text(encoding="utf-8")).get("scene_id")
             if scene_id:
@@ -628,12 +617,16 @@ def invoke_process_pending() -> TriggerEvidence:
     )
 
 
-def resolve_autophysics_snap_warning(*, turn_off_single_use_features: bool = True) -> ModalEvidence:
-    """Dismiss Cascadeur 2026.1's known post-Snap single-use-feature warning.
+def resolve_autophysics_snap_warning(
+    *, turn_off_single_use_features: bool = True, frames: str = "keys"
+) -> ModalEvidence:
+    """Answer the dialogs Cascadeur shows for Snap to AutoPhysics.
 
-    The dialog is accepted only when it is an owned ``Warning`` window with
-    both exact ``Yes`` and ``No`` buttons. This avoids treating an unrelated
-    warning as an AutoPhysics confirmation.
+    2026.2 first asks which frames receive the result (``Apply AutoPhysics``:
+    ``All Frames`` / ``Only keys``). Both versions may then show the
+    single-use-feature warning. A dialog is accepted only when it is an owned
+    window with that exact title and both exact buttons, so an unrelated
+    warning is never treated as an AutoPhysics confirmation.
     """
     try:
         from pywinauto import Desktop
@@ -648,9 +641,29 @@ def resolve_autophysics_snap_warning(*, turn_off_single_use_features: bool = Tru
         (desktop.window(handle=handle).wrapper_object() for handle in handles),
         key=lambda item: item.rectangle().width() * item.rectangle().height(),
     )
-    warning = desktop.window(handle=wrapper.handle).child_window(title="Warning", control_type="Window")
+    main = desktop.window(handle=wrapper.handle)
+    answered = None
+    question = main.child_window(title="Apply AutoPhysics", control_type="Window")
+    if question.exists(timeout=1.0, retry_interval=0.05):
+        choices = {
+            "all": question.child_window(title="All Frames", control_type="Button"),
+            "keys": question.child_window(title="Only keys", control_type="Button"),
+        }
+        if not all(item.exists(timeout=0.5, retry_interval=0.05) for item in choices.values()):
+            raise UIAutomationError("Apply AutoPhysics dialog did not expose exact All Frames/Only keys buttons")
+        _press(choices[frames])
+        if question.exists(timeout=2.0, retry_interval=0.05):
+            raise UIAutomationError("Apply AutoPhysics dialog did not close after the choice")
+        answered = ModalEvidence(
+            window_title="Apply AutoPhysics",
+            button="All Frames" if frames == "all" else "Only keys",
+            dismissed_at=time.time(),
+        )
+    warning = main.child_window(title="Warning", control_type="Window")
     if not warning.exists(timeout=1.5, retry_interval=0.05):
-        raise UIAutomationError("Expected AutoPhysics Warning dialog is not visible")
+        if answered is not None:
+            return answered
+        raise UIAutomationError("Expected AutoPhysics confirmation dialog is not visible")
     yes = warning.child_window(title="Yes", control_type="Button")
     no = warning.child_window(title="No", control_type="Button")
     if not yes.exists(timeout=0.5, retry_interval=0.05) or not no.exists(timeout=0.5, retry_interval=0.05):
@@ -660,6 +673,18 @@ def resolve_autophysics_snap_warning(*, turn_off_single_use_features: bool = Tru
     if warning.exists(timeout=2.0, retry_interval=0.05):
         raise UIAutomationError("AutoPhysics Warning dialog did not close after confirmation")
     return ModalEvidence(window_title="Warning", button=button_name, dismissed_at=time.time())
+
+
+# Options windows that 2026.2 renamed. The catalog keeps the 2026.1 title; a flow
+# accepts exactly that title or its 2026.2 successor.
+RENAMED_WINDOWS = {
+    "Glb/Gltf Export": "Export Glb/Gltf",
+    "Glb/Gltf/Vrm(a) Import": "Import Glb/Gltf/Vrm(a)",
+}
+
+
+def _window_titles(title: str) -> tuple[str, ...]:
+    return (title, RENAMED_WINDOWS[title]) if title in RENAMED_WINDOWS else (title,)
 
 
 def complete_file_dialog(
@@ -702,11 +727,14 @@ def complete_file_dialog(
         return max(0.05, deadline - time.monotonic())
 
     if options_title:
-        options = owner_spec.child_window(title=options_title, control_type="Window")
+        titles = _window_titles(options_title)
+        options = owner_spec.child_window(
+            title_re="(?:" + "|".join(re.escape(item) for item in titles) + ")$", control_type="Window"
+        )
         if not options.exists(timeout=remaining(), retry_interval=0.05):
             _raise_if_feature_gate(action_id)
             raise UIAutomationError(f"Expected Cascadeur options window did not appear: {options_title}")
-        if options.window_text() != options_title:
+        if options.window_text() not in titles:
             raise UIAutomationError(f"Unexpected Cascadeur options window: {options.window_text()}")
         if not options_accept_title:
             raise UIAutomationError("options_accept_title is required for an options window")
@@ -1062,7 +1090,7 @@ def cancel_file_flow(*, expected_dialog_title: str, options_title: str | None = 
     )
     owner_spec = desktop.window(handle=owner.handle)
     canceled = False
-    for title in (expected_dialog_title, options_title):
+    for title in (expected_dialog_title, *_window_titles(options_title or "")):
         if not title:
             continue
         window = (

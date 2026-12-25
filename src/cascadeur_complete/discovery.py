@@ -10,7 +10,7 @@ from typing import Any
 
 from .feature_registry import build_registry, registry_json
 from .paths import CASCADEUR_EXE, CASCADEUR_SCRIPTS, CSC_SCHEMA_CANDIDATES, RuntimePaths
-from .product_catalog import PRODUCT_CATALOG
+from .product_catalog import SUPPORTED_BUILDS
 
 BASELINE_TOOLS = [
     "DefaultFbxSynchronizationTool",
@@ -102,8 +102,8 @@ def discover_installation() -> dict[str, Any]:
     return {
         "executable": str(executable) if executable else None,
         "version": version,
-        "adapter": "2026.1",
-        "compatible": version == PRODUCT_CATALOG.supported_build,
+        "adapter": ".".join(version.split(".")[:2]) if version in SUPPORTED_BUILDS else None,
+        "compatible": version in SUPPORTED_BUILDS,
     }
 
 
@@ -134,18 +134,21 @@ def discover_commands(root: Path = CASCADEUR_SCRIPTS) -> list[dict[str, str]]:
         except (OSError, SyntaxError, UnicodeError):
             continue
         functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
-        name_node = functions.get("command_name")
+        name_node, description_node = functions.get("command_name"), functions.get("command_description")
+        if not name_node and "run" in functions and path.relative_to(root).parts[0] in ("commands", "scripts"):
+            # 2026.2 renamed the command entry points inside the menu packages.
+            name_node, description_node = functions.get("name"), functions.get("description")
         if not name_node:
             continue
         name = _constant_return(name_node)
         if not name:
             continue
-        description_node = functions.get("command_description")
         commands.append(
             {
                 "name": name,
                 "description": _constant_return(description_node) if description_node else "",
                 "path": str(path),
+                "menu": "Scripts" if path.relative_to(root).parts[0] == "scripts" else "Commands",
             }
         )
     return sorted(commands, key=lambda item: item["name"])

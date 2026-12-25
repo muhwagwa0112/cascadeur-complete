@@ -72,10 +72,13 @@ def mesh_sample(scene, arguments, _request, context):
                 best = (int(item.index), float(item.weight))
         if best is not None:
             dominant[index] = best[0]
+    # 2026.2 moved the calculation from csc.domain.assets to csc.domain.
+    calculate = getattr(csc.domain, "calc_skinned_mesh", None) or csc.domain.assets.calc_skinned_mesh
     positions = numpy.zeros((len(frames), len(weights), 3), dtype=numpy.float32)
     for row, frame in enumerate(frames):
-        skinned = _value(csc.domain.assets.calc_skinned_mesh(domain, object_id, frame), "positions")
-        positions[row] = numpy.asarray(skinned, dtype=numpy.float32)[:, :3]
+        skinned = _value(calculate(domain, object_id, frame), "positions")
+        # One row per vertex, as (3,) or (3, 1) vectors depending on the build.
+        positions[row] = numpy.asarray(skinned, dtype=numpy.float32).reshape(len(weights), -1)[:, :3]
     directory = runtime_root() / "state" / "mesh"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / (name + ".npz")

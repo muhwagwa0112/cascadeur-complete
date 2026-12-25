@@ -1,6 +1,7 @@
 # Support matrix policy
 
-The package targets only Cascadeur `2026.1.3.0.15619` on Windows. It is a verified
+The package targets only Cascadeur `2026.1.3.0.15619` (catalog baseline) and
+`2026.2.3.0.16863` on Windows. Evidence never carries over between builds. It is a verified
 subset until every official user-facing feature has a dedicated adapter, exact
 postcondition, and live evidence on the applicable license/dependency matrix.
 
@@ -100,3 +101,26 @@ frame and reads them back. It has no live evidence yet (see the 2026.1.3 finding
   mapping), `collision_clean` (the sample poses have nothing to fix) and
   `prototype_com_remove` (no sample has a prototype Center of Mass in Rig Mode)
   have adapters but no live evidence.
+
+## Findings on 2026.2.3.0.16863
+
+- **Moved commands.** Center-of-mass, collision, IK and animation helper commands
+  live in the `scripts` package, are dispatched as `Scripts.<name>` instead of
+  `Commands.<name>`, and declare `name()`/`description()` instead of
+  `command_name()`/`command_description()`. Discovery and the bridge accept both.
+- **IK chains.** The engine no longer has `ChainIK`. Its replacement,
+  `ClassicChain`, links `TriangleRelaxationFrame` owners, which exist only on rigs
+  made by Cascadeur's new rig generator (`use_new_generator`, off by default). `ik`
+  is verified on such a rig and refuses every other rig before touching the scene:
+  Cascadeur's own `IK.Add Relaxation To Selected` crashed the application on the
+  default Cascy sample, and adding the parts in one edit exhausted memory.
+- **Point constraints.** Rigs with `major_version` 2 use a separate constraint
+  implementation; both paths are verified. Cascadeur refuses points that are linked
+  rigidly to their parent box.
+- **AutoPhysics snap.** A new `Apply AutoPhysics` window asks which frames receive
+  the result. The host answers it from the `frames` argument: `keys` (default)
+  presses `Only keys`, `all` presses `All Frames`.
+- **Moved API.** `calc_skinned_mesh` (used by `mesh_sample`) is in `csc.domain`; it is
+  the only `csc` symbol the bridge uses that 2026.2 removed from its 2026.1 place.
+- **Renamed UI.** The glTF windows are `Export Glb/Gltf` and
+  `Import Glb/Gltf/Vrm(a)`; Root Motion is the `Motion Generation` action.

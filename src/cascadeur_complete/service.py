@@ -30,7 +30,7 @@ from .models import (
     SafetyContext,
 )
 from .paths import RuntimePaths
-from .product_catalog import PRODUCT_CATALOG
+from .product_catalog import PRODUCT_CATALOG, SUPPORTED_BUILDS
 from .safety import ChangeManager, SafetyError, validate_local_input_path, validate_local_path
 from .uia import (
     UIAutomationError,
@@ -525,6 +525,7 @@ class CascadeurService:
             "server": "cascadeur-complete",
             "server_version": "0.1.0",
             "baseline": PRODUCT_CATALOG.supported_build,
+            "supported_builds": list(SUPPORTED_BUILDS),
             "installation": self.installation,
             "bridge_protocol": PROTOCOL_VERSION,
             "transport": "stdio",
@@ -560,13 +561,13 @@ class CascadeurService:
             return False
 
     def _supported_build_error(self, feature_id: str) -> ResultEnvelope | None:
-        if self._version_name == PRODUCT_CATALOG.supported_build:
+        if self._version_name in SUPPORTED_BUILDS:
             return None
         return self._host_error(
             feature_id,
             ErrorCode.UNSUPPORTED_VERSION,
             (
-                f"Cascadeur {PRODUCT_CATALOG.supported_build} is required; "
+                f"Cascadeur {' or '.join(SUPPORTED_BUILDS)} is required; "
                 f"installed build is {self._version_name}"
             ),
             mode=ExecutionMode.GATED,
@@ -692,7 +693,10 @@ class CascadeurService:
         for name, value in feature.fixed_arguments.items():
             merged.setdefault(name, value)
         if feature.route.startswith(("action_invoke:", "command.")):
-            merged["command"] = True  # dispatch through the Commands.* ActionManager id
+            merged["command"] = True  # dispatch through the menu's ActionManager id
+            menus = {item["name"]: item.get("menu", "Commands") for item in self.commands}
+            if menus.get(merged.get("action_id")) == "Scripts":
+                merged["menu"] = "Scripts"
         return merged
 
     def feature_search(
@@ -1637,7 +1641,9 @@ class CascadeurService:
             initial.changed_entities = sorted(set(initial.changed_entities + ["scene.animation"]))
             return initial
         try:
-            modal = resolve_autophysics_snap_warning(turn_off_single_use_features=True)
+            modal = resolve_autophysics_snap_warning(
+                turn_off_single_use_features=True, frames=str(payload.get("frames", "keys"))
+            )
         except UIAutomationError as exc:
             failed = self._host_error(
                 initial.feature_id,

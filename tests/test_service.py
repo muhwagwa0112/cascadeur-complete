@@ -836,3 +836,17 @@ def test_position_tolerance_is_bounded_by_the_request():
 
     source = inspect.getsource(service.CascadeurService._verify_settled_rotations)
     assert "tolerance_cm" in source and "min(requested, 10.0)" in source
+
+
+def test_script_menu_commands_carry_their_menu(tmp_path):
+    paths = RuntimePaths.discover(tmp_path / "runtime")
+    svc = CascadeurService(paths, client=FakeBridge(paths.snapshots))
+    svc.commands = [
+        {"name": "Collision.Add box", "description": "", "path": "x", "menu": "Scripts"},
+        {"name": "Add.Joint", "description": "", "path": "y", "menu": "Commands"},
+    ]
+    svc._rebuild_features()
+
+    moved = svc._bound_arguments("command.collision.add.box", {"action_id": "Collision.Add box"})
+    assert moved["command"] is True and moved["menu"] == "Scripts"
+    assert "menu" not in svc._bound_arguments("command.add.joint", {"action_id": "Add.Joint"})

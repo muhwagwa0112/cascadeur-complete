@@ -1,5 +1,8 @@
 import importlib.util
+import sys
 from pathlib import Path
+
+import pytest
 
 
 def test_bridge_handler_registry_has_scene_and_layer_routes():
@@ -165,3 +168,24 @@ def test_pump_hot_reloads_changed_handler_modules(tmp_path):
             sys.modules.pop("csc", None)
         else:
             sys.modules["csc"] = previous_csc
+
+
+def test_installed_command_finds_moved_modules_and_keeps_real_import_errors(tmp_path, monkeypatch):
+    path = Path(__file__).parents[1] / "cascadeur_side" / "cascadeur_complete" / "handler_registry.py"
+    spec = importlib.util.spec_from_file_location("cascadeur_complete_bridge_registry_moved", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for package in ("commands", "scripts", "scripts/collision"):
+        (tmp_path / package).mkdir()
+        (tmp_path / package / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "scripts/collision/add_box.py").write_text("moved = True\n", encoding="utf-8")
+    (tmp_path / "scripts/collision/broken.py").write_text("import missing_dependency_xyz\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for name in ("commands", "scripts", "scripts.collision"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+    assert module.installed_command("collision.add_box").__name__ == "scripts.collision.add_box"
+    with pytest.raises(ModuleNotFoundError, match="missing_dependency_xyz"):
+        module.installed_command("collision.broken")
+    with pytest.raises(RuntimeError, match="no command module"):
+        module.installed_command("collision.absent")

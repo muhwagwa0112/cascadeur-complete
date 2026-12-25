@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..handler_registry import handler, transact
+from ..handler_registry import handler, installed_command, transact
 
 PHYSICS_BEHAVIOURS = (
     "PhysicsSettings",
@@ -217,29 +217,23 @@ def ballistic(scene, arguments, _request, context):
 
 @handler("physics.center_of_mass", postconditions=("center_of_mass_count_increased", "scene_revision_changed"))
 def center_of_mass(scene, arguments, _request, context):
-    from commands.center_of_mass import (
-        connect_with_controllers,
-        create_by_rigids,
-        create_composite,
-        snap_mesh_to_cm,
-    )
-
     mode = str(arguments.get("mode", "from_rigids"))
     commands = {
-        "from_rigids": create_by_rigids,
-        "composite": create_composite,
-        "connect_direction_controllers": connect_with_controllers,
-        "snap_mesh": snap_mesh_to_cm,
+        "from_rigids": "create_by_rigids",
+        "composite": "create_composite",
+        "connect_direction_controllers": "connect_with_controllers",
+        "snap_mesh": "snap_mesh_to_cm",
     }
     if mode not in commands:
         raise ValueError("Unknown Center of Mass mode: " + mode)
+    command = installed_command("center_of_mass." + commands[mode])
     domain = context["domain_scene"](scene)
     ids = [str(item) for item in arguments.get("ids", [])]
     if ids:
         _select_objects(domain, ids, context, "Center of Mass targets")
     before = _physics_state(scene, context)
     before_revision = context["scene_state"](context["scene_view"]() or scene)["revision"]
-    commands[mode].run(domain)
+    command.run(domain)
     after = _physics_state(scene, context)
     after_revision = context["scene_state"](context["scene_view"]() or scene)["revision"]
     if mode in ("from_rigids", "composite"):
@@ -252,12 +246,29 @@ def center_of_mass(scene, arguments, _request, context):
             ["center_of_mass_count_increased"] if mode in ("from_rigids", "composite") else ["scene_revision_changed"]
         ),
         "mode": mode,
-        "execution": "commands.center_of_mass." + commands[mode].__name__.rsplit(".", 1)[-1] + ".run",
+        "execution": command.__name__ + ".run",
         "before_center_of_mass_ids": before["center_of_mass_ids"],
         "after_center_of_mass_ids": after["center_of_mass_ids"],
         "before_revision": before_revision,
         "after_revision": after_revision,
     }, []
+
+
+def _convex_collision_mod(kind, object_ids, values):
+    """Return Cascadeur's convex collision edit and the name of its implementation.
+
+    2026.1 kept ``get_mod(ids, [values])`` next to the command. 2026.2 moved it to
+    the dialog's model module, where it reads ``m_<name>`` from the dialog model.
+    """
+    command = installed_command("collision." + kind)
+    if hasattr(command, "get_mod"):
+        return command.get_mod(object_ids, list(values.values())), command.__name__ + ".get_mod"
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    module = import_module("models." + kind + ".model")
+    options = SimpleNamespace(**{"m_" + name: value for name, value in values.items()})
+    return module.get_mod(object_ids, options), module.__name__ + ".get_mod"
 
 
 @handler("physics.collision_create", postconditions=("collision_count_increased",))
@@ -282,44 +293,37 @@ def collision_create(scene, arguments, _request, context):
     before_count = len(list(behaviours.get_behaviours(behaviour_name)))
     result = None
     if shape in ("box", "capsule", "kinematic_mesh"):
-        from commands.collision import add_box, add_capsule, add_kinematic_mesh_collision
-
         commands = {
-            "box": add_box,
-            "capsule": add_capsule,
-            "kinematic_mesh": add_kinematic_mesh_collision,
+            "box": "add_box",
+            "capsule": "add_capsule",
+            "kinematic_mesh": "add_kinematic_mesh_collision",
         }
-        commands[shape].run(domain)
-        execution = "commands.collision." + commands[shape].__name__.rsplit(".", 1)[-1] + ".run"
+        command = installed_command("collision." + commands[shape])
+        command.run(domain)
+        execution = command.__name__ + ".run"
     elif shape == "convex_decomposition":
-        from commands.collision import generate_convex_mesh
-
-        values = [
-            int(arguments.get("max_hulls", 3)),
-            int(arguments.get("resolution", 4000000)),
-            float(arguments.get("volume_error_percent", 5.0)),
-            int(arguments.get("max_recursion_depth", 10)),
-            int(arguments.get("fill_mode", 0)),
-        ]
-        transact(
-            domain.modify,
-            "Cascadeur Complete: generate convex collision",
-            generate_convex_mesh.get_mod(converted, values),
+        edit, execution = _convex_collision_mod(
+            "generate_convex_mesh",
+            converted,
+            {
+                "max_hulls": int(arguments.get("max_hulls", 3)),
+                "resolution": int(arguments.get("resolution", 4000000)),
+                "volume_error": float(arguments.get("volume_error_percent", 5.0)),
+                "max_recursion_depth": int(arguments.get("max_recursion_depth", 10)),
+                "fill_mode": int(arguments.get("fill_mode", 0)),
+            },
         )
-        execution = "commands.collision.generate_convex_mesh.get_mod"
+        transact(domain.modify, "Cascadeur Complete: generate convex collision", edit)
     else:
-        from commands.collision import generate_by_skinning
-
-        values = [
-            float(arguments.get("weight_threshold", 0.5)),
-            float(arguments.get("hull_tolerance", 1.0)),
-        ]
-        transact(
-            domain.modify,
-            "Cascadeur Complete: generate collision by skinning",
-            generate_by_skinning.get_mod(converted, values),
+        edit, execution = _convex_collision_mod(
+            "generate_by_skinning",
+            converted,
+            {
+                "weight_threshold": float(arguments.get("weight_threshold", 0.5)),
+                "hull_tolerance": float(arguments.get("hull_tolerance", 1.0)),
+            },
         )
-        execution = "commands.collision.generate_by_skinning.get_mod"
+        transact(domain.modify, "Cascadeur Complete: generate collision by skinning", edit)
     after_count = len(list(behaviours.get_behaviours(behaviour_name)))
     if after_count <= before_count:
         raise AssertionError("POSTCONDITION_FAILED: collision behaviour count did not increase")
@@ -336,8 +340,7 @@ def collision_create(scene, arguments, _request, context):
 
 @handler("physics.collision_delete", postconditions=("target_collision_behaviours_absent",))
 def collision_delete(scene, arguments, _request, context):
-    from commands.collision import delete_selected
-
+    delete_selected = installed_command("collision.delete_selected")
     ids = [str(item) for item in arguments.get("ids", [])]
     domain = context["domain_scene"](scene)
     converted = _select_objects(domain, ids, context, "collision deletion targets")
@@ -373,7 +376,7 @@ def collision_delete(scene, arguments, _request, context):
         "target_ids": ids,
         "removed_behaviours": removed,
         "removed_count": sum(len(items) for items in removed.values()),
-        "execution": "commands.collision.delete_selected.run",
+        "execution": delete_selected.__name__ + ".run",
     }, []
 
 
@@ -438,12 +441,77 @@ def constraint_transform(scene, arguments, _request, context):
     }, []
 
 
+def _constrain_generated_points(domain, add_constraint, driver_id, point_ids, spherical, context):
+    """Constrain points of a rig built by the 2026.2 generator.
+
+    Every point of such a rig owns a Constraint behaviour from the start, so the
+    proof is the rig's own list of constraint drivers, read in a separate edit.
+    """
+    import pycsc
+
+    def wrapped(model, update, scene):
+        py_scene = pycsc.wrap(scene)
+        py_scene.set_modifiers(model, update, scene)
+        return lambda object_id: pycsc.wrap(object_id, py_scene).specialize()
+
+    def drivers(specialize):
+        return {
+            context["id_string"](point_id): [
+                context["id_string"](item.driver.handle) for item in specialize(point_id).constraints()
+            ]
+            for point_id in point_ids
+        }
+
+    behaviours = domain.model_viewer().behaviour_viewer()
+    observed = {}
+
+    def constrain(model, update, scene):
+        specialize = wrapped(model, update, scene)
+        observed["before"] = drivers(specialize)
+        resolved = driver_id
+        if not behaviours.get_behaviour_by_name(driver_id, "Point").is_null():
+            triangles = add_constraint.new_triangles_for_points(model, update, scene, [driver_id])
+            if len(triangles) != 1:
+                raise ValueError("driver_id must be a constraint Triangle or a Point connected to one")
+            resolved = triangles[0].handle
+        driver = specialize(resolved)
+        if any(getattr(specialize(item), "main_triangle", None) == driver for item in point_ids):
+            raise ValueError("A Point cannot be constrained to its own Triangle")
+        observed["driver"] = context["id_string"](resolved)
+        add_constraint.new_constrain_points(model, update, scene, resolved, list(point_ids), spherical)
+
+    transact(domain.modify, "Cascadeur Complete: point constraints", constrain)
+
+    def inspect(model, update, scene):
+        observed["after"] = drivers(wrapped(model, update, scene))
+
+    transact(domain.modify, "Cascadeur Complete: inspect point constraints", inspect)
+    created = [
+        item
+        for item, after in observed["after"].items()
+        if observed["driver"] in after and observed["driver"] not in observed["before"][item]
+    ]
+    if not created:
+        raise AssertionError("POSTCONDITION_FAILED: no requested Point gained a constraint to the driver")
+    return {
+        "driver_id": context["id_string"](driver_id),
+        "resolved_driver_ids": [observed["driver"]],
+        "point_ids": [context["id_string"](item) for item in point_ids],
+        "created_point_ids": created,
+        "spherical_position": spherical,
+        "before_count": sum(len(item) for item in observed["before"].values()),
+        "after_count": sum(len(item) for item in observed["after"].values()),
+    }
+
+
 @handler("physics.constraint_point", postconditions=("constraint_count_increased",))
 def constraint_point(scene, arguments, _request, context):
-    from commands.constrain.add_constraint import (
-        constrain_single_point,
-        prepare_selected_points,
-    )
+    add_constraint = installed_command("constrain.add_constraint")
+    # 2026.2 renamed the original implementation to legacy_* and routes rigs built
+    # by its new generator (major_version >= 2) through new_constrain_points.
+    prefix = "legacy_" if hasattr(add_constraint, "legacy_constrain_single_point") else ""
+    constrain_single_point = getattr(add_constraint, prefix + "constrain_single_point")
+    prepare_selected_points = getattr(add_constraint, prefix + "prepare_selected_points")
 
     driver_id = str(arguments["driver_id"])
     point_ids = [str(item) for item in arguments.get("point_ids", [])]
@@ -455,8 +523,18 @@ def constraint_point(scene, arguments, _request, context):
     for point_id in converted_points:
         if behaviours.get_behaviour_by_name(point_id, "Point").is_null():
             raise ValueError("Point constraint target lacks Point behaviour: " + context["id_string"](point_id))
-    before_count = len(list(behaviours.get_behaviours("Constraint")))
     requested_driver = context["object_id"](driver_id)
+    rig_version = getattr(add_constraint, "rig_major_version_for_objects", None)
+    if rig_version is not None and rig_version(domain, converted_points) >= 2:
+        return _constrain_generated_points(
+            domain,
+            add_constraint,
+            requested_driver,
+            converted_points,
+            bool(arguments.get("spherical_position", False)),
+            context,
+        ), []
+    before_count = len(list(behaviours.get_behaviours("Constraint")))
     created = []
     resolved_driver_ids = []
     failures = []
@@ -487,7 +565,10 @@ def constraint_point(scene, arguments, _request, context):
             resolved_driver_ids.append(context["id_string"](resolved_driver))
             prepared_points = prepare_selected_points(model, update, current_scene, list(converted_points))
             if not prepared_points:
-                raise ValueError("No requested Point is eligible for a constraint in the current rig topology")
+                raise ValueError(
+                    "Cascadeur accepts none of the requested Points as a constraint target: points linked rigidly "
+                    "to their parent box follow it in FK; use a limb direction or free end point"
+                )
             for point_id in prepared_points:
                 own_triangle = resolve_triangle(update, point_id)
                 if own_triangle is not None and own_triangle == resolved_driver:
@@ -592,7 +673,11 @@ def auto_physics_enable(scene, _arguments, _request, context):
 
 
 @handler("physics.auto_snap", postconditions=("scene_revision_changed",))
-def auto_physics_snap(scene, _arguments, _request, context):
+def auto_physics_snap(scene, arguments, _request, context):
+    # The host answers Cascadeur 2026.2's frame-range question with this choice.
+    frames = str(arguments.get("frames", "keys"))
+    if frames not in ("keys", "all"):
+        raise ValueError("frames must be keys or all")
     prerequisite = _auto_physics_state(scene, context)
     if not prerequisite["ready_to_enable"]:
         raise ValueError("AutoPhysics prerequisites are missing: " + ", ".join(prerequisite["missing_preconditions"]))
@@ -607,6 +692,7 @@ def auto_physics_snap(scene, _arguments, _request, context):
     return {
         "observed_postconditions": ["scene_revision_changed"] if completed_synchronously else [],
         "action_id": "AutoPhysicsTool.Snap to Auto Physics",
+        "frames": frames,
         "return_value": context["json_safe"](result),
         "prerequisite": prerequisite,
         "before_revision": before["revision"],

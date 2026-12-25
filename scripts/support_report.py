@@ -1,7 +1,10 @@
-"""Write docs/SUPPORT_STATUS.md from the live evidence recorded on this machine.
+"""Write the support status of the installed build from this machine's live evidence.
+
+The catalog baseline goes to docs/SUPPORT_STATUS.md, any other supported build to
+docs/SUPPORT_STATUS_<version>.md.
 
 The report uses the same registry the MCP server builds, so a row is
-``supported`` only with current live evidence on the pinned build (or, for
+``supported`` only with current live evidence on the installed build (or, for
 host-only features, contract evidence). Gated rows list their exact reason.
 """
 
@@ -13,7 +16,7 @@ from pathlib import Path
 
 from cascadeur_complete.service import CascadeurService
 
-TARGET = Path(__file__).resolve().parents[1] / "docs" / "SUPPORT_STATUS.md"
+DOCS = Path(__file__).resolve().parents[1] / "docs"
 
 GATE_REASON = {
     "license_gated": "requires a Cascadeur Pro license (this machine: {license})",
@@ -64,7 +67,7 @@ def main() -> int:
         "# Support status",
         "",
         f"Generated {datetime.date.today().isoformat()} by `scripts/support_report.py` for Cascadeur "
-        f"`{status['baseline']}` (license: {service._license_name}).",
+        f"`{service._version_name}` (license: {service._license_name}).",
         "",
         f"**{len(supported)} of {coverage['catalog_count']} product features are supported** "
         "(dedicated adapter + exact postconditions + live evidence on this build; host-only features by contract).",
@@ -86,8 +89,11 @@ def main() -> int:
     for item in sorted(supported, key=lambda row: (row.family, row.id)):
         evidence = "live" if item.verification.value == "verified_live" else "host contract"
         lines.append(f"| `{item.id}` | {item.family} | {item.execution_mode.value} | {evidence} |")
-    TARGET.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"{len(supported)}/{coverage['catalog_count']} supported; wrote {TARGET}")
+    version = "_".join(service._version_name.split(".")[:3])
+    baseline = service._version_name == status["baseline"]
+    target = DOCS / ("SUPPORT_STATUS.md" if baseline else f"SUPPORT_STATUS_{version}.md")
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(supported)}/{coverage['catalog_count']} supported; wrote {target}")
     return 0
 
 

@@ -227,11 +227,16 @@ def _fulcrum_cleaning(s: LiveSession) -> Any:
 
 @scenario("interpolation_range", BACKFLIP)
 def _interpolation_range(s: LiveSession) -> Any:
-    layer, _keys = animated_layer(s)
+    layer, keys, free = layer_with_gap(s)  # adjacent keys have no interval to interpolate
     return s.change(
         "interpolation_range",
         "timeline.interpolation_range",
-        {"layer_ids": [layer], "first_frame": 0, "last_frame": 12, "interpolation": "LINEAR"},
+        {
+            "layer_ids": [layer],
+            "first_frame": free - 1,
+            "last_frame": next(key for key in keys if key > free),
+            "interpolation": "LINEAR",
+        },
     )
 
 

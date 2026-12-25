@@ -10,6 +10,11 @@ from typing import Any
 
 # The single pin for the Cascadeur build this package verifies against.
 SUPPORTED_BUILD = "2026.1.3.0.15619"
+# Newer builds that run the same adapters. Live evidence stays bound to the exact
+# build it was recorded on, so nothing verified on the baseline is reported as
+# verified on another build.
+COMPATIBLE_BUILDS = ("2026.2.3.0.16863",)
+SUPPORTED_BUILDS = (SUPPORTED_BUILD, *COMPATIBLE_BUILDS)
 PRODUCT_VERSION = ".".join(SUPPORTED_BUILD.split(".")[:3])
 CATALOG_FILE_NAME = f"product_features_{PRODUCT_VERSION.replace('.', '_')}.json"
 

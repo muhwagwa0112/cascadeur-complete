@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from .adapter_bindings import BINDINGS, BY_OPERATION
 from .build_profile import DEVELOPER_BUILD
 from .models import CapabilityState, ExecutionMode, FeatureRecord, VerificationState
-from .product_catalog import PRODUCT_CATALOG, PRODUCT_VERSION, SUPPORTED_BUILD, ProductFeature
+from .product_catalog import PRODUCT_CATALOG, PRODUCT_VERSION, SUPPORTED_BUILD, SUPPORTED_BUILDS, ProductFeature
 
 # Generic csc/Python execution is compiled out of release builds; these rows are
 # gated by the developer build policy rather than implemented for production.
@@ -649,7 +649,7 @@ def _record(
     dependency = None if required_dependency in available_dependencies else required_dependency
     if spec.feature_id == "developer_execute_python" and developer_enabled and DEVELOPER_BUILD:
         dependency = None
-    if version_name != PRODUCT_CATALOG.supported_build or spec.feature_id == "export_vrm":
+    if version_name not in SUPPORTED_BUILDS or spec.feature_id == "export_vrm":
         state = CapabilityState.UNSUPPORTED_VERSION
         mode = ExecutionMode.GATED
     elif product and product.implementation_status == "unsupported":
@@ -897,7 +897,7 @@ def build_registry(
     records.extend(schema_records(schema))
     records.extend(command_records(command_list))
     records.extend(tool_records(tool_set))
-    if version_name != PRODUCT_CATALOG.supported_build:
+    if version_name not in SUPPORTED_BUILDS:
         # Discovered API/command/tool rows are inventory, not an alternate way
         # around the build pin. Fail closed across every truth layer.
         for record in records:

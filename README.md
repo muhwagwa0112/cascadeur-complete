@@ -13,7 +13,8 @@
 </p>
 
 `cascadeur-complete` is the compatibility package name for a clean-room MCP
-server and in-process bridge targeting Cascadeur `2026.1.3.0.15619` on Windows.
+server and in-process bridge targeting Cascadeur `2026.1.3.0.15619` and
+`2026.2.3.0.16863` on Windows.
 The project is pre-1.0 and provides a **verified subset** of Cascadeur automation;
 it does not claim that every user-facing Cascadeur feature is implemented.
 
@@ -32,15 +33,16 @@ dedicated adapter, exact postcondition, and version-matched live evidence exist.
 
 ## Support status
 
-- Exact application baseline: Cascadeur `2026.1.3.0.15619`
+- Supported application builds: Cascadeur `2026.1.3.0.15619` (catalog baseline) and
+  `2026.2.3.0.16863`; live evidence is recorded separately for each build
 - Host runtime: bundled Python 3.12 on Windows x64
 - Primary client: Codex stdio registration
 - License/dependency/UI gates are reported as gates, not successful execution
 - Arbitrary developer Python is disabled by the production policy
 
 See [the support matrix](docs/SUPPORT_MATRIX.md) for the evidence rules and
-limitations, and [the support status](docs/SUPPORT_STATUS.md) for the per-feature
-result of the latest live validation run. The generated feature registry remains the runtime source of
+limitations, and the per-feature results of the latest live validation run on
+[2026.1.3](docs/SUPPORT_STATUS.md) and [2026.2.3](docs/SUPPORT_STATUS_2026_2_3.md). The generated feature registry remains the runtime source of
 truth; neither tool count nor discovered Python symbols imply support.
 
 ## Mocap cleanup

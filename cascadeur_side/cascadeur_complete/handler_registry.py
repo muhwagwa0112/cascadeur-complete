@@ -43,6 +43,25 @@ def registered_operations():
     return tuple(sorted(_HANDLERS))
 
 
+def installed_command(relative_name):
+    """Import a Cascadeur command module from wherever this build keeps it.
+
+    2026.2 moved the center-of-mass, collision, IK and animation helper commands
+    from the ``commands`` package to ``scripts``; the modules kept their names.
+    """
+    import importlib
+
+    for package in ("commands", "scripts"):
+        name = package + "." + relative_name
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError as exc:
+            # Only a missing module moves on; a broken import inside it is an error.
+            if not (name + ".").startswith(str(exc.name) + "."):
+                raise
+    raise RuntimeError("This Cascadeur build has no command module: " + relative_name)
+
+
 def transact(method, name, func):
     """Run ``method(name, func)`` (a DomainScene ``modify*``) and surface failures.
 
