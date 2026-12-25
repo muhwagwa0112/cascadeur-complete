@@ -1,3 +1,8 @@
+from types import SimpleNamespace
+
+import pytest
+
+from cascadeur_complete import uia
 from cascadeur_complete.uia import _is_cascadeur_window_title, _scene_id_from_window_title, _should_cycle_tab
 
 
@@ -55,3 +60,59 @@ def test_fallback_trigger_does_not_leave_the_scene_that_is_already_in_front():
     assert _should_cycle_tab({"another-scene"}, None)
     assert not _should_cycle_tab(set(), front)
     assert not _should_cycle_tab({"a", "b"}, front)
+
+
+class _LateDialog:
+    """A control that exists only from the nth poll on and disappears once pressed."""
+
+    def __init__(self, appears_after=0, children=None):
+        self.polls = 0
+        self.appears_after = appears_after
+        self.children = children or {}
+        self.gone = False
+
+    def exists(self, **_kwargs):
+        self.polls += 1
+        return not self.gone and self.polls > self.appears_after
+
+    def child_window(self, title, control_type):
+        return self.children[title]
+
+
+def test_snap_confirmation_waits_for_a_dialog_that_appears_late(monkeypatch):
+    import pywinauto
+
+    keys, every = _LateDialog(), _LateDialog()
+    question = _LateDialog(4, {"Only keys": keys, "All Frames": every})
+    never = _LateDialog(10**9)
+    main = SimpleNamespace(
+        handle=1,
+        rectangle=lambda: SimpleNamespace(width=lambda: 10, height=lambda: 10),
+        child_window=lambda title, control_type: question if title == "Apply AutoPhysics" else never,
+    )
+    main.wrapper_object = lambda: main
+    monkeypatch.setattr(pywinauto, "Desktop", lambda backend: SimpleNamespace(window=lambda handle: main))
+    monkeypatch.setattr(uia, "_native_cascadeur_handles", lambda: [1])
+
+    def press(control):
+        assert control is keys
+        question.gone = True
+
+    monkeypatch.setattr(uia, "_press", press)
+    assert uia.resolve_autophysics_snap_warning(frames="keys").button == "Only keys"
+
+
+def test_snap_confirmation_gives_up_after_the_timeout(monkeypatch):
+    import pywinauto
+
+    never = _LateDialog(10**9)
+    main = SimpleNamespace(
+        handle=1,
+        rectangle=lambda: SimpleNamespace(width=lambda: 10, height=lambda: 10),
+        child_window=lambda title, control_type: never,
+    )
+    main.wrapper_object = lambda: main
+    monkeypatch.setattr(pywinauto, "Desktop", lambda backend: SimpleNamespace(window=lambda handle: main))
+    monkeypatch.setattr(uia, "_native_cascadeur_handles", lambda: [1])
+    with pytest.raises(uia.UIAutomationError, match="not visible"):
+        uia.resolve_autophysics_snap_warning(appear_timeout=0.0)

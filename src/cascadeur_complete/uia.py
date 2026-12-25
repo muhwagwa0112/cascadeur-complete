@@ -643,7 +643,7 @@ def invoke_process_pending() -> TriggerEvidence:
 
 
 def resolve_autophysics_snap_warning(
-    *, turn_off_single_use_features: bool = True, frames: str = "keys"
+    *, turn_off_single_use_features: bool = True, frames: str = "keys", appear_timeout: float = 15.0
 ) -> ModalEvidence:
     """Answer the dialogs Cascadeur shows for Snap to AutoPhysics.
 
@@ -652,6 +652,10 @@ def resolve_autophysics_snap_warning(
     single-use-feature warning. A dialog is accepted only when it is an owned
     window with that exact title and both exact buttons, so an unrelated
     warning is never treated as an AutoPhysics confirmation.
+
+    The first dialog appears after the action returns, seconds later in a heavy
+    scene, so it is awaited for ``appear_timeout``. Giving up earlier leaves it
+    open and blocks every following request.
     """
     try:
         from pywinauto import Desktop
@@ -669,7 +673,12 @@ def resolve_autophysics_snap_warning(
     main = desktop.window(handle=wrapper.handle)
     answered = None
     question = main.child_window(title="Apply AutoPhysics", control_type="Window")
-    if question.exists(timeout=1.0, retry_interval=0.05):
+    warning = main.child_window(title="Warning", control_type="Window")
+    deadline = time.monotonic() + appear_timeout
+    while not (asked := question.exists(timeout=0.5, retry_interval=0.05)):
+        if warning.exists(timeout=0.5, retry_interval=0.05) or time.monotonic() >= deadline:
+            break
+    if asked:
         choices = {
             "all": question.child_window(title="All Frames", control_type="Button"),
             "keys": question.child_window(title="Only keys", control_type="Button"),
@@ -684,7 +693,6 @@ def resolve_autophysics_snap_warning(
             button="All Frames" if frames == "all" else "Only keys",
             dismissed_at=time.time(),
         )
-    warning = main.child_window(title="Warning", control_type="Window")
     if not warning.exists(timeout=1.5, retry_interval=0.05):
         if answered is not None:
             return answered
